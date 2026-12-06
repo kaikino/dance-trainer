@@ -1,6 +1,7 @@
 {
   "id": 3,
   "name": "Basic forward and back",
+  "description": "Forward, change weight, back, then the same on the other foot. The place to start.",
   "bpm": 96,
   "count_in_beats": 4,
   "loop": true,

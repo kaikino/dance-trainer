@@ -1,6 +1,7 @@
 {
   "id": 7,
   "name": "Electric Slide",
+  "description": "Grapevines right and left, walk back, step forward, then a quarter turn.",
   "bpm": 110,
   "count_in_beats": 4,
   "loop": true,

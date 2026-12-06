@@ -22,6 +22,7 @@ step chart and to build the per-node schedule (see `docs/ble-protocol.md`).
 | field | meaning |
 | --- | --- |
 | `id` | u16, unique across presets; goes on the wire |
+| `description` | optional: a sentence or two on what the routine is, shown under its name when choosing a routine |
 | `bpm` | default tempo; the app may scale it (Practice mode) |
 | `beats_per_bar` | optional time signature: 3 for 3/4 (a waltz box step), default 4; sets bar lines, the music's bars (a waltz in 3/4), bar numbers and practice rewinds |
 | `count_in_beats` | beats of click before beat 1 |

@@ -18,6 +18,17 @@ part 'holds.dart';
 
 enum SessionPhase { preparing, running, error }
 
+/// How far through the routine [beat] is: 0 up to beat 1 (the count-in), 1
+/// at [endBeat], the end of the track (BeatClock.endBeat).
+double routineFraction(double beat, double endBeat) => endBeat <= 1 ? 0 : ((beat - 1) / (endBeat - 1)).clamp(0.0, 1.0);
+
+/// Whole seconds of music left after [beat], the count-in not counted.
+int routineSecondsLeft(double beat, double endBeat, double beatMs) =>
+    max(0, ((endBeat - max(beat, 1.0)) * beatMs / 1000).ceil());
+
+/// 75 → "1:15".
+String clockText(int seconds) => '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
+
 /// One dance session, without any widgets: the music, the nodes, the score,
 /// the chart's state, and Practice's holds and rewinds. The dance screen
 /// draws it and drives [tick] once a frame.
@@ -250,7 +261,8 @@ class DanceSession extends ChangeNotifier {
     }
     if (called.isEmpty) return;
     for (final s in called) {
-      chart.cue(s.foot, stepLabel(s.stepClass, s.foot));
+      // A touch is called as one: the foot taps down and moves again next.
+      chart.cue(s.foot, s.weight ? stepLabel(s.stepClass, s.foot) : 'touch');
     }
     callout = called;
     _changed();

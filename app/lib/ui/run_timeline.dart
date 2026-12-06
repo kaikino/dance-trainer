@@ -94,13 +94,14 @@ class RunTimelineData {
 /// The summary's timeline: accuracy over the run as a line, and below it a
 /// lane per foot with a dot for every step in its verdict's colour, higher
 /// for late and lower for early. The weakest bars are marked; tap any bar to
-/// see it, and practice from there with [onPractice].
+/// see it, and practice from there with [onPractice] if given.
 class RunTimeline extends StatefulWidget {
-  const RunTimeline({super.key, required this.data, required this.onPractice, this.height = 260});
+  const RunTimeline({super.key, required this.data, this.onPractice, this.height = 260});
   final RunTimelineData data;
 
-  /// Starts Practice from this beat (the first beat of the chosen bar).
-  final ValueChanged<double> onPractice;
+  /// Starts Practice from this beat (the first beat of the chosen bar). No
+  /// button without it.
+  final ValueChanged<double>? onPractice;
   final double height;
 
   /// Steps within this many ms of the beat are on it (the node's window).
@@ -238,12 +239,14 @@ class _RunTimelineState extends State<RunTimeline> {
               ],
             ),
           ),
-          const SizedBox(width: Space.sm),
-          FilledButton.tonalIcon(
-            onPressed: () => widget.onPractice(d.barStartBeat(b)),
-            icon: const Icon(Icons.replay_rounded),
-            label: Text(MediaQuery.sizeOf(context).width < 430 ? 'Practice' : 'Practice from here'),
-          ),
+          if (widget.onPractice case final practice?) ...[
+            const SizedBox(width: Space.sm),
+            FilledButton.tonalIcon(
+              onPressed: () => practice(d.barStartBeat(b)),
+              icon: const Icon(Icons.replay_rounded),
+              label: Text(MediaQuery.sizeOf(context).width < 430 ? 'Practice' : 'Practice from here'),
+            ),
+          ],
         ],
       ),
     );

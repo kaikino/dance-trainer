@@ -1,0 +1,40 @@
+{
+  "id": 8,
+  "name": "Box step 2",
+  "description": "A box, a forward and back balance, another box, then a side to side balance.",
+  "bpm": 96,
+  "beats_per_bar": 3,
+  "count_in_beats": 3,
+  "loop": true,
+  "repeats": 2,
+  "length_beats": 24,
+  "steps": [
+    {"beat": 1.0,  "foot": "L", "class": "forward"},
+    {"beat": 2.0,  "foot": "R", "class": "forward_out"},
+    {"beat": 3.0,  "foot": "L", "class": "side_in"},
+    {"beat": 4.0,  "foot": "R", "class": "back"},
+    {"beat": 5.0,  "foot": "L", "class": "back_out"},
+    {"beat": 6.0,  "foot": "R", "class": "side_in"},
+
+    {"beat": 7.0,  "foot": "L", "class": "forward"},
+    {"beat": 8.0,  "foot": "R", "class": "forward"},
+    {"beat": 9.0,  "foot": "L", "class": "in_place"},
+    {"beat": 10.0, "foot": "R", "class": "back"},
+    {"beat": 11.0, "foot": "L", "class": "back"},
+    {"beat": 12.0, "foot": "R", "class": "in_place"},
+
+    {"beat": 13.0, "foot": "L", "class": "forward"},
+    {"beat": 14.0, "foot": "R", "class": "forward_out"},
+    {"beat": 15.0, "foot": "L", "class": "side_in"},
+    {"beat": 16.0, "foot": "R", "class": "back"},
+    {"beat": 17.0, "foot": "L", "class": "back_out"},
+    {"beat": 18.0, "foot": "R", "class": "side_in"},
+
+    {"beat": 19.0, "foot": "L", "class": "side_out"},
+    {"beat": 20.0, "foot": "R", "class": "side_in"},
+    {"beat": 21.0, "foot": "L", "class": "in_place"},
+    {"beat": 22.0, "foot": "R", "class": "side_out"},
+    {"beat": 23.0, "foot": "L", "class": "side_in"},
+    {"beat": 24.0, "foot": "R", "class": "in_place"}
+  ]
+}

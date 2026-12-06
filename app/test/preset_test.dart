@@ -81,6 +81,30 @@ void main() {
     expect(grape.steps.every((s) => s.nodeClass == s.stepClass), isTrue);
   });
 
+  for (final f in files) {
+    test('${f.uri.pathSegments.last} has a description for the routine picker', () {
+      final p = Preset.fromJson(jsonDecode(f.readAsStringSync()) as Map<String, dynamic>);
+      expect(p.description, isNotEmpty);
+      expect(p.description.length, lessThan(90), reason: 'two lines on the card');
+    });
+  }
+
+  test('a description is optional and survives a tempo change', () {
+    Map<String, dynamic> j(String? d) => {
+          'id': 1,
+          'name': 'T',
+          'bpm': 100,
+          if (d != null) 'description': d,
+          'steps': [
+            {'beat': 1, 'foot': 'L', 'class': 'forward'},
+          ],
+        };
+    expect(Preset.fromJson(j(null)).description, '');
+    final p = Preset.fromJson(j(' Walk forward. '));
+    expect(p.description, 'Walk forward.');
+    expect(p.withTempo(0.8).description, 'Walk forward.');
+  });
+
   test('the old box step is caught', () {
     final box = [
       for (final (b, foot, cls) in [

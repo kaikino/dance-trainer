@@ -69,6 +69,70 @@ class _Hud extends StatelessWidget {
   }
 }
 
+/// How far through the routine the music is, under the top bar: a bar that
+/// fills from beat 1 to the end of the track, and the time left. Moves every
+/// frame ([beat] is read when [repaint] notifies); a practice rewind moves it
+/// back.
+class _RoutineProgress extends StatelessWidget implements PreferredSizeWidget {
+  const _RoutineProgress({required this.repaint, required this.beat, required this.endBeat, required this.beatMs});
+  final Listenable repaint;
+  final double Function() beat;
+
+  /// The beat the track ends on, and a beat's length now (the tempo can drop).
+  final double Function() endBeat;
+  final double Function() beatMs;
+
+  static const height = 28.0;
+
+  @override
+  Size get preferredSize => const Size.fromHeight(height);
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.sm),
+      child: AnimatedBuilder(
+        animation: repaint,
+        builder: (context, _) {
+          final now = beat(), end = endBeat();
+          final left = clockText(routineSecondsLeft(now, end, beatMs()));
+          final p = routineFraction(now, end);
+          return Semantics(
+            label: 'Routine progress',
+            value: '${(p * 100).round()}%, $left left',
+            excludeSemantics: true,
+            child: Row(
+              children: [
+                Expanded(
+                  child: ClipRRect(
+                    borderRadius: Radii.fullAll,
+                    child: LinearProgressIndicator(
+                      value: p,
+                      minHeight: 8,
+                      color: scheme.primary,
+                      backgroundColor: scheme.surfaceContainerHighest,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: Space.md),
+                Text(
+                  '$left left',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
 /// The count-in number, huge, over a dimmed chart.
 class _CountIn extends StatelessWidget {
   const _CountIn(this.n);

@@ -16,7 +16,6 @@ import '../ui/style.dart';
 import 'calibrate_screen.dart';
 import 'dance_screen.dart';
 import 'history_screen.dart';
-import 'sound_sync_dialog.dart';
 import '../store/app_dirs.dart';
 
 export '../models/session_kind.dart';
@@ -37,8 +36,9 @@ class PresetScreen extends StatefulWidget {
 class _PresetScreenState extends State<PresetScreen> with WidgetsBindingObserver, RouteAware {
   List<Preset>? _presets;
   Preset? _selected;
-  SessionKind _kind =
-      SessionKind.values.where((k) => k.name == AppSettings.lastKind).firstOrNull ?? SessionKind.performance;
+  /// Performance, or recording for training (capture). Practice is no longer
+  /// offered; a saved choice of it comes back as Performance.
+  SessionKind _kind = AppSettings.lastKind == SessionKind.capture.name ? SessionKind.capture : SessionKind.performance;
   final _dancer = TextEditingController(text: 'dancer');
 
   /// Past sessions, for the best score on each card.
@@ -56,15 +56,6 @@ class _PresetScreenState extends State<PresetScreen> with WidgetsBindingObserver
   /// What the preview is playing, for tests.
   @visibleForTesting
   Preset? get previewing => _preview.current;
-
-  /// Practice starts a little slower, so a new routine can be learnt.
-  static const practiceTempo = 0.8;
-
-  /// The tempo for each mode, remembered between visits.
-  double _tempoFor(SessionKind k) =>
-      AppSettings.tempoByKind[k.name] ?? (k == SessionKind.practice ? practiceTempo : 1.0);
-  double get _tempo => _tempoFor(_kind);
-  set _tempo(double v) => AppSettings.tempoByKind[_kind.name] = v;
 
   NodeManager get m => widget.manager;
 
@@ -148,13 +139,13 @@ class _PresetScreenState extends State<PresetScreen> with WidgetsBindingObserver
     }
   }
 
-  /// Plays the selected routine at the chosen tempo, unless muted or another
+  /// Plays the selected routine at its own tempo, unless muted or another
   /// screen is in front.
   void _playPreview() {
     final p = _selected;
     if (p == null || _away || !mounted) return;
     if (AppSettings.musicPreview) {
-      _preview.play(p.withTempo(_tempo));
+      _preview.play(p);
     } else {
       _preview.stop();
     }
@@ -198,7 +189,7 @@ class _PresetScreenState extends State<PresetScreen> with WidgetsBindingObserver
     });
   }
 
-  /// Remembers the routine, mode and tempo for next time.
+  /// Remembers the routine and mode for next time.
   void _remember() {
     AppSettings.lastPresetId = _selected?.id;
     AppSettings.lastKind = _kind.name;
@@ -215,7 +206,7 @@ class _PresetScreenState extends State<PresetScreen> with WidgetsBindingObserver
       MaterialPageRoute(
         builder: (_) => DanceScreen(
           manager: m,
-          preset: _selected!.withTempo(_tempo),
+          preset: _selected!,
           kind: _kind,
           dancer: _dancerName,
           demo: demo,
@@ -274,7 +265,8 @@ class _PresetScreenState extends State<PresetScreen> with WidgetsBindingObserver
                 else
                   FilledButton(
                     onPressed: _selected == null ? null : _start,
-                    child: Text('Start ${_kind.title.toLowerCase()}', maxLines: 1, overflow: TextOverflow.ellipsis),
+                    child: Text(_kind == SessionKind.capture ? 'Start recording' : 'Start',
+                        maxLines: 1, overflow: TextOverflow.ellipsis),
                   ),
                 // No nodes needed: the chart and the music only. On a phone
                 // just the eye, so Start keeps its words.
@@ -320,38 +312,11 @@ class _PresetScreenState extends State<PresetScreen> with WidgetsBindingObserver
                     onHistory: _openHistory,
                     best: _best,
                     sessions: _sessions,
-                    tempo: _tempo,
                     height: wide ? 440 : (narrow ? 400 : 420),
                   ),
                   column([
-                    if (wide)
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(child: _mode(context)),
-                          const SizedBox(width: Space.xl),
-                          Expanded(child: _tempoSection(context)),
-                        ],
-                      )
-                    else ...[
-                      _mode(context),
-                      _tempoSection(context),
-                    ],
-                    const SectionHeader('More'),
-                    if (wide)
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(child: _sound(context)),
-                          const SizedBox(width: Space.md),
-                          Expanded(child: _advanced(context)),
-                        ],
-                      )
-                    else ...[
-                      _sound(context),
-                      const SizedBox(height: Space.md),
-                      _advanced(context),
-                    ],
+                    const SizedBox(height: Space.md),
+                    _advanced(context),
                   ]),
                 ],
               );
@@ -437,138 +402,22 @@ class _PresetScreenState extends State<PresetScreen> with WidgetsBindingObserver
     ];
   }
 
-  Widget _mode(BuildContext context) {
-    final theme = Theme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const SectionHeader('Mode'),
-        SizedBox(
-          height: Sizes.button,
-          child: SegmentedButton<SessionKind>(
-            segments: [
-              for (final k in [SessionKind.performance, SessionKind.practice])
-                ButtonSegment(value: k, label: Text(k.title)),
-            ],
-            selected: {if (_kind != SessionKind.capture) _kind},
-            emptySelectionAllowed: true,
-            showSelectedIcon: false,
-            onSelectionChanged: (s) {
-              if (s.isNotEmpty) _setKind(s.first);
-            },
-          ),
-        ),
-        const SizedBox(height: Space.sm),
-        Text(_kind.description, style: theme.textTheme.bodyLarge?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
-      ],
-    );
-  }
-
-  Widget _tempoSection(BuildContext context) {
-    final theme = Theme.of(context);
-    final bpm = _selected == null ? null : (_selected!.bpm * _tempo).round();
-    void set(double v, {bool save = false}) {
-      setState(() => _tempo = v);
-      if (save) {
-        _remember();
-        _playPreview(); // at the new tempo
-      }
-    }
-
-    // Slow is Practice's starting tempo; Normal is as written. The same
-    // toggle style as the mode above.
-    final presets = {'Slow': practiceTempo, 'Normal': 1.0};
-    final current = presets.entries.where((e) => (_tempo - e.value).abs() < 0.001).map((e) => e.value).toSet();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SectionHeader(
-          'Tempo',
-          trailing: SegmentedButton<double>(
-            segments: [for (final e in presets.entries) ButtonSegment(value: e.value, label: Text(e.key))],
-            selected: current,
-            emptySelectionAllowed: true,
-            showSelectedIcon: false,
-            style: const ButtonStyle(visualDensity: VisualDensity.compact),
-            onSelectionChanged: (sel) {
-              if (sel.isNotEmpty) set(sel.first, save: true);
-            },
-          ),
-        ),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.baseline,
-          textBaseline: TextBaseline.alphabetic,
-          children: [
-            Text(bpm == null ? '–' : '$bpm', style: theme.textTheme.display.copyWith(color: theme.colorScheme.primary)),
-            const SizedBox(width: Space.sm),
-            Text('bpm', style: theme.textTheme.titleLarge?.copyWith(color: theme.colorScheme.primary)),
-            const Spacer(),
-            // Only when it differs from the routine as written.
-            if ((_tempo - 1.0).abs() >= 0.001)
-              Text('${(_tempo * 100).round()}%',
-                  style: theme.textTheme.titleMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
-          ],
-        ),
-        MergeSemantics(
-          child: Semantics(
-            label: 'Tempo',
-            child: Slider(
-              semanticFormatterCallback: (v) =>
-                  '${_selected == null ? '' : '${(_selected!.bpm * v).round()} bpm, '}${(v * 100).round()}% speed',
-              value: _tempo,
-              min: 0.6,
-              max: 1.2,
-              divisions: 12,
-              label: bpm == null ? '${(_tempo * 100).round()}%' : '$bpm bpm',
-              padding: const EdgeInsets.symmetric(vertical: Space.md),
-              onChanged: set,
-              onChangeEnd: (v) => set(v, save: true),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _sound(BuildContext context) => Card(
-        child: ListTile(
-          contentPadding: const EdgeInsets.symmetric(horizontal: Space.lg, vertical: Space.sm),
-          leading: const Icon(Icons.graphic_eq_rounded),
-          title: const Text('Sound sync'),
-          subtitle: Text(AppSettings.audioDelayMeasured
-              ? 'Sound delay ${AppSettings.audioDelayMs} ms'
-              : 'Not measured on this device yet (using ${AppSettings.audioDelayMs} ms)'),
-          trailing: OutlinedButton(
-            onPressed: () async {
-              // The test plays its own clicks; the dialog covers this screen,
-              // so the preview stops while it is open (didPushNext).
-              await SoundSyncDialog.show(context);
-              if (mounted) setState(() {});
-            },
-            child: const Text('Test'),
-          ),
-        ),
-      );
-
   Widget _advanced(BuildContext context) => Card(
         clipBehavior: Clip.antiAlias,
         child: ExpansionTile(
           leading: const Icon(Icons.tune_rounded),
           title: const Text('Advanced'),
-          subtitle: Text(_kind == SessionKind.capture ? 'Capture selected' : 'Recording for training'),
+          subtitle: Text(_kind == SessionKind.capture ? 'Recording for training is on' : 'Recording for training'),
           initiallyExpanded: _kind == SessionKind.capture,
           shape: const Border(),
           childrenPadding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.lg),
           children: [
-            RadioGroup<SessionKind>(
-              groupValue: _kind,
-              onChanged: (v) => _setKind(v!),
-              child: RadioListTile<SessionKind>(
-                contentPadding: EdgeInsets.zero,
-                value: SessionKind.capture,
-                title: Text(SessionKind.capture.title),
-                subtitle: Text(SessionKind.capture.description),
-              ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              value: _kind == SessionKind.capture,
+              onChanged: (on) => _setKind(on ? SessionKind.capture : SessionKind.performance),
+              title: Text(SessionKind.capture.title),
+              subtitle: Text(SessionKind.capture.description),
             ),
             TextField(
               controller: _dancer,

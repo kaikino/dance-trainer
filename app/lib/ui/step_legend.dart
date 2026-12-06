@@ -57,7 +57,7 @@ class StepLegend extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: Space.sm),
           child: Row(
             children: [
-              SizedBox(width: 92, child: Row(children: leading)),
+              SizedBox(width: 96, child: Row(children: leading)), // two 40 px badges, 8 apart,
               const SizedBox(width: Space.sm),
               Expanded(
                 child: Text.rich(
@@ -104,6 +104,30 @@ class StepLegend extends StatelessWidget {
               title: cap(stepLabel(c)),
               text: stepHelp(c),
             ),
+          // A touch is drawn as on the chart: smaller and outlined.
+          row(
+            leading: [
+              for (final f in Role.values)
+                Container(
+                  width: 40,
+                  height: 40,
+                  margin: const EdgeInsets.only(right: Space.sm),
+                  alignment: Alignment.center,
+                  child: Container(
+                    width: 30,
+                    height: 30,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(color: scheme.primary, width: 4),
+                    ),
+                    child: Icon(stepIcon(StepClass.sideIn, f), color: scheme.primary, size: 18),
+                  ),
+                ),
+            ],
+            title: 'Touch',
+            text: 'A small outlined step: put the foot down without putting your weight on it, '
+                'then move the same foot again.',
+          ),
           const SectionHeader('Colours'),
           for (final v in scoredVerdicts)
             row(

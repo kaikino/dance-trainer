@@ -41,8 +41,12 @@ class Preset {
   final double tempo; // 1.0 = as written; the music plays at this speed
   final int beatsPerBar; // time signature: 4 (4/4), 3 (3/4, a waltz box step)
 
+  /// A sentence or two on what the routine is (preset "description"), shown
+  /// when choosing one. Empty if the preset has none.
+  final String description;
+
   const Preset(this.id, this.name, this.bpm, this.countInBeats, this.steps,
-      {this.music, this.tempo = 1.0, this.beatsPerBar = 4});
+      {this.music, this.tempo = 1.0, this.beatsPerBar = 4, this.description = ''});
 
   /// Same routine at a scaled tempo (Practice mode slow-down). The bpm is
   /// rounded to 0.1, the resolution the node keeps (bpm_x10 on the wire), and
@@ -52,7 +56,7 @@ class Preset {
     final baseBpm = bpm / tempo;
     final newBpm = (bpm * factor * 10).round() / 10;
     return Preset(id, name, newBpm, countInBeats, steps,
-        music: music, tempo: newBpm / baseBpm, beatsPerBar: beatsPerBar);
+        music: music, tempo: newBpm / baseBpm, beatsPerBar: beatsPerBar, description: description);
   }
 
   static Future<Preset> loadAsset(String path) async =>
@@ -93,7 +97,7 @@ class Preset {
     }
     return Preset(
         j['id'] as int, j['name'] as String, (j['bpm'] as num).toDouble(), j['count_in_beats'] as int? ?? 4, steps,
-        music: j['music'] as String?, beatsPerBar: bpb);
+        music: j['music'] as String?, beatsPerBar: bpb, description: (j['description'] as String? ?? '').trim());
   }
 
   double get beatMs => 60000 / bpm;

@@ -1,6 +1,7 @@
 {
   "id": 4,
   "name": "Side to side",
+  "description": "Step out to the side, close, step in place. Then the same the other way.",
   "bpm": 96,
   "count_in_beats": 4,
   "loop": true,

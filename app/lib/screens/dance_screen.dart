@@ -314,6 +314,15 @@ class _DanceScreenState extends State<DanceScreen> with SingleTickerProviderStat
       child: Scaffold(
         appBar: AppBar(
           title: hud,
+          // How long until the routine is done.
+          bottom: s.phase == SessionPhase.error
+              ? null
+              : _RoutineProgress(
+                  repaint: s.chart,
+                  beat: () => s.chart.nowBeat,
+                  endBeat: () => s.clock.endBeat,
+                  beatMs: () => s.preset.beatMs,
+                ),
           actions: [
             IconButton(
               onPressed: () => setState(() => _floor = !_floor),

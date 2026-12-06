@@ -12,6 +12,7 @@ import 'live_view_screen.dart';
 import 'onboarding_screen.dart';
 import 'preset_screen.dart';
 import 'recordings_screen.dart';
+import 'sound_sync_dialog.dart';
 
 /// Find both nodes and calibrate them. Entry screen. (Clocks are synced at the start of each session.)
 class ConnectScreen extends StatefulWidget {
@@ -77,6 +78,12 @@ class _ConnectScreenState extends State<ConnectScreen> {
 
   void _openLiveView() => Navigator.push(context, MaterialPageRoute(builder: (_) => LiveViewScreen(manager: m)));
 
+  /// Measures how late this device's speaker is, so the beat lines up.
+  Future<void> _openSoundSync() async {
+    await SoundSyncDialog.show(context);
+    if (mounted) setState(() {});
+  }
+
   void _snack(String s, {SnackBarAction? action}) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s), action: action));
@@ -120,9 +127,11 @@ class _ConnectScreenState extends State<ConnectScreen> {
         actions: [
           // Words on a tablet; on a phone the title needs the room, so icons.
           if (Space.isTablet(context)) ...[
+            TextButton(onPressed: _openSoundSync, child: const Text('Sound sync')),
             TextButton(onPressed: _openRecordings, child: const Text('Recordings')),
             TextButton(onPressed: _openOnboarding, child: const Text('How to wear')),
           ] else ...[
+            IconButton(onPressed: _openSoundSync, icon: const Icon(Icons.graphic_eq_rounded), tooltip: 'Sound sync'),
             IconButton(onPressed: _openRecordings, icon: const Icon(Icons.folder_open_outlined), tooltip: 'Recordings'),
             IconButton(onPressed: _openOnboarding, icon: const Icon(Icons.help_outline), tooltip: 'How to wear'),
           ],
@@ -166,6 +175,19 @@ class _ConnectScreenState extends State<ConnectScreen> {
                     padding: const EdgeInsets.only(top: Space.xs),
                     child: Text('Only one ankle connected: it will be judged alone.',
                         style: theme.textTheme.bodyLarge?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+                  ),
+                // Both ankles' sensors on one screen.
+                if (connected.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: Space.sm),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: OutlinedButton.icon(
+                        onPressed: _openLiveView,
+                        icon: const Icon(Icons.show_chart_rounded),
+                        label: const Text('Live view'),
+                      ),
+                    ),
                   ),
               ],
             ),
@@ -219,7 +241,6 @@ class _ConnectScreenState extends State<ConnectScreen> {
                 spacing: Space.xs,
                 children: [
                   TextButton(onPressed: () => _calibrate([n]), child: const Text('Calibrate')),
-                  TextButton(onPressed: _openLiveView, child: const Text('Live view')),
                   // 400 ms: a short pulse barely spins the motor up.
                   TextButton(onPressed: () => n.buzzTest(Haptic.long), child: const Text('Buzz')),
                 ],

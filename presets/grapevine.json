@@ -1,6 +1,7 @@
 {
   "id": 2,
   "name": "Grapevine",
+  "description": "Travel sideways: step, cross behind, step, touch. Right, then left.",
   "bpm": 110,
   "count_in_beats": 4,
   "loop": true,

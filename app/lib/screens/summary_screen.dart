@@ -372,7 +372,6 @@ class _SummaryScreenState extends State<SummaryScreen> {
           child: RunTimeline(
             data: data,
             height: wide ? 280 : 240,
-            onPractice: (beat) => _dance(context, SessionKind.practice, fromBeat: beat),
           ),
         ),
       ),
@@ -396,41 +395,8 @@ class _SummaryScreenState extends State<SummaryScreen> {
         ),
       ];
     }
-    final top = mistakes.first;
-    final drillFrom = preset.barStart(preset.steps[top.first].beat);
     return [
       const SectionHeader('To work on'),
-      // A real button: Practice this routine from the bar the worst step first went wrong in.
-      SizedBox(
-        height: 72,
-        child: FilledButton.tonal(
-          onPressed: () => _dance(context, SessionKind.practice, fromBeat: drillFrom),
-          style: FilledButton.styleFrom(
-            alignment: Alignment.centerLeft,
-            padding: const EdgeInsets.symmetric(horizontal: Space.xl),
-          ),
-          child: Row(
-            children: [
-              const Icon(Icons.fitness_center_rounded, size: 28),
-              const SizedBox(width: Space.lg),
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Drill: ${footName(top.foot).toLowerCase()} foot, ${stepLabel(top.step, top.foot)}',
-                        maxLines: 1, overflow: TextOverflow.ellipsis),
-                    Text('Practice from bar ${barOf(drillFrom, preset.beatsPerBar)}',
-                        style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSecondaryContainer)),
-                  ],
-                ),
-              ),
-              const Icon(Icons.chevron_right_rounded),
-            ],
-          ),
-        ),
-      ),
-      const SizedBox(height: Space.md),
       Card(
         clipBehavior: Clip.antiAlias,
         child: Column(

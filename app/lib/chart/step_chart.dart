@@ -71,8 +71,8 @@ class StepChartController extends ChangeNotifier {
       final i = order[k];
       final s = steps[i];
       if (s.stepClass == StepClass.none || verdicts[i] != null) continue;
-      next =
-          'Next: ${footName(s.foot).toLowerCase()} foot ${stepLabel(s.stepClass, s.foot)}, bar ${barOf(s.beat, preset.beatsPerBar)}';
+      final what = s.weight ? stepLabel(s.stepClass, s.foot) : 'touch, ${stepLabel(s.stepClass, s.foot)}';
+      next = 'Next: ${footName(s.foot).toLowerCase()} foot $what, bar ${barOf(s.beat, preset.beatsPerBar)}';
       break;
     }
     final last = _lastVerdict;
@@ -178,6 +178,9 @@ class _StepChartPainter extends CustomPainter {
 
   static const _gap = 10.0;
 
+  /// A touch's size against a full step's.
+  static const touchScale = 0.72;
+
   ColorScheme get _scheme => theme.colorScheme;
 
   @override
@@ -267,31 +270,56 @@ class _StepChartPainter extends CustomPainter {
       // up to the land line and eases back just after, so nothing pops when
       // one step lands and the next takes over.
       final focus = _focus(dBeat);
-      final rr = r * (1 + 0.15 * focus);
+      // A touch (no weight: the foot taps down and moves again next) is
+      // smaller and hollow, captioned "touch", so the same foot twice in a
+      // row reads as a tap and then the step. Filled once it is judged.
+      final touch = !s.weight;
+      final rr = r * (touch ? touchScale : 1) * (1 + 0.15 * focus);
+      final judged = v != null && v != Verdict.unjudged;
       final Color fill;
-      if (v != null && v != Verdict.unjudged) {
+      if (judged) {
         fill = v.fill;
       } else if (dBeat < -0.25) {
         fill = Color.lerp(scheme.primary, scheme.surface, 0.6)!; // passed, no verdict yet
       } else {
         fill = scheme.primary;
       }
+      final hollow = touch && !judged;
       if (focus > 0) {
         canvas.drawCircle(
             Offset(cx, cy), rr + 9 * focus, Paint()..color = scheme.primary.withValues(alpha: 0.18 * focus));
       }
-      canvas.drawCircle(Offset(cx, cy), rr, Paint()..color = fill);
-      if (focus > 0) {
+      if (hollow) {
+        // The lane's own colour inside, so the grid does not strike through.
+        canvas.drawCircle(Offset(cx, cy), rr, Paint()..color = scheme.surfaceContainerLow);
         canvas.drawCircle(
             Offset(cx, cy),
-            rr - 2,
+            rr - 2.5,
             Paint()
               ..style = PaintingStyle.stroke
-              ..strokeWidth = 3
-              ..color = onColor(fill).withValues(alpha: 0.7 * focus));
+              ..strokeWidth = 5
+              ..color = fill);
+      } else {
+        canvas.drawCircle(Offset(cx, cy), rr, Paint()..color = fill);
+        if (focus > 0) {
+          canvas.drawCircle(
+              Offset(cx, cy),
+              rr - 2,
+              Paint()
+                ..style = PaintingStyle.stroke
+                ..strokeWidth = 3
+                ..color = onColor(fill).withValues(alpha: 0.7 * focus));
+        }
       }
+      final ink = hollow ? fill : onColor(fill);
       final icon = stepIcon(s.stepClass, s.foot);
-      if (icon != null) _icon(canvas, icon, Offset(cx, cy), rr * 1.25, onColor(fill));
+      if (icon != null) _icon(canvas, icon, Offset(cx, cy), rr * 1.25, ink);
+      if (touch) {
+        final cap = _text('touch', min(scaler.scale((r * 0.42).clamp(12.0, 22.0)), laneW * 0.12),
+            hollow ? fill : scheme.onSurface, AppType.heavy,
+            letterSpacing: 1);
+        cap.paint(canvas, Offset(cx - cap.width / 2, cy + rr + 2 + 9 * focus));
+      }
     }
     canvas.restore();
 
