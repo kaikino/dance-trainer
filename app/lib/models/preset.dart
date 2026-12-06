@@ -9,7 +9,25 @@ class PresetStep {
   final double beat;
   final Role foot;
   final StepClass stepClass;
-  const PresetStep(this.beat, this.foot, this.stepClass);
+
+  /// false for a touch: the foot lands but the weight stays on the other one
+  /// (preset "weight": false, the close on 4 in a grapevine).
+  final bool weight;
+
+  /// Degrees the dancer turns during this step (preset "turn"): negative =
+  /// left (anticlockwise seen from above), e.g. -90 for the Electric Slide's
+  /// quarter turn to the next wall. Step classes stay relative to the feet, so
+  /// nothing is judged differently; it says where the dancer faces next.
+  final int turnDeg;
+
+  /// What the node judges this step as: [stepClass], or a quarter turn
+  /// (turnOut / turnIn) when the foot turns to a new heading on it: the step
+  /// with the turn, and the other foot's next step, which turns to catch up
+  /// (the Electric Slide's counts 17 and 18). The foot's own frame turns with
+  /// it, so the node cannot tell where it travelled; it can tell that it turned.
+  final StepClass nodeClass;
+  const PresetStep(this.beat, this.foot, this.stepClass, {this.weight = true, this.turnDeg = 0, StepClass? nodeClass})
+      : nodeClass = nodeClass ?? stepClass;
 }
 
 /// A choreography from presets/*.json (see docs/preset-format.md).
@@ -50,12 +68,26 @@ class Preset {
     final lastBeat = raw.map((s) => (s['beat'] as num).toDouble()).reduce((a, b) => a > b ? a : b);
     final patternBeats = (j['length_beats'] as num?)?.toDouble() ?? (lastBeat / bpb).ceil() * bpb.toDouble();
     final steps = <PresetStep>[];
+    final ordered = [...raw]..sort((a, b) => (a['beat'] as num).compareTo(b['beat'] as num));
+    // Which way the dancer and each foot face (degrees, + = left); a foot that
+    // ends a step facing a new way turned on it (ml/label.py expand(), the same).
+    var facing = 0;
+    final heading = {Role.left: 0, Role.right: 0};
     for (var r = 0; r < repeats; r++) {
-      for (final s in raw) {
+      for (final s in ordered) {
+        final foot = s['foot'] == 'L' ? Role.left : Role.right;
+        final turn = (s['turn'] as num?)?.round() ?? 0;
+        final cls = stepClassNames[s['class']]!;
+        facing -= turn;
+        final d = (facing - heading[foot]! + 180) % 360 - 180;
+        heading[foot] = facing;
         steps.add(PresetStep(
           (s['beat'] as num).toDouble() + r * patternBeats,
-          s['foot'] == 'L' ? Role.left : Role.right,
-          stepClassNames[s['class']]!,
+          foot,
+          cls,
+          weight: s['weight'] as bool? ?? true,
+          turnDeg: turn,
+          nodeClass: d == 0 ? cls : ((d > 0) == (foot == Role.left) ? StepClass.turnOut : StepClass.turnIn),
         ));
       }
     }
@@ -72,8 +104,10 @@ class Preset {
 
   /// The schedule entries for one node, optionally only from [fromBeat] on
   /// (a practice rewind restarts the nodes mid-routine).
-  List<(double, StepClass)> scheduleFor(Role foot, {double fromBeat = 1}) =>
-      steps.where((s) => s.foot == foot && s.beat >= fromBeat).map((s) => (s.beat, s.stepClass)).toList();
+  List<SchedStep> scheduleFor(Role foot, {double fromBeat = 1}) => steps
+      .where((s) => s.foot == foot && s.beat >= fromBeat)
+      .map((s) => (s.beat, s.nodeClass, !s.weight))
+      .toList();
 
   /// Indices into [steps] per foot, in beat order (built once per step list).
   static final _byFoot = Expando<Map<Role, List<int>>>();

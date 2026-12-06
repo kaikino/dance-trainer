@@ -1,0 +1,42 @@
+{
+  "session_id": "20261201-150741-kai",
+  "dancer": "Kai",
+  "preset_id": 5,
+  "preset_name": "Box step",
+  "bpm": 96.0,
+  "mode": "capture",
+  "t0_app_ms": 1796166464119,
+  "segments": [
+    {
+      "from_beat": 1.0,
+      "t0_app_ms": 1796166464119,
+      "bpm": 96.0
+    }
+  ],
+  "nodes": {
+    "L": {
+      "offset_us": -1796166063348336,
+      "fw_version": 4
+    },
+    "R": {
+      "offset_us": -1796166072270262,
+      "fw_version": 4
+    }
+  },
+  "clock_syncs": [
+    {
+      "foot": "L",
+      "offset_us": -1796166063348336,
+      "fw_version": 4,
+      "synced_at_app_ms": 1796166461586
+    },
+    {
+      "foot": "R",
+      "offset_us": -1796166072270262,
+      "fw_version": 4,
+      "synced_at_app_ms": 1796166462013
+    }
+  ],
+  "app_version": "0.1.0",
+  "protocol_version": 1
+}

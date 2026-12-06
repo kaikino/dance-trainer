@@ -30,7 +30,8 @@ step chart and to build the per-node schedule (see `docs/ble-protocol.md`).
 | `steps[].beat` | 1-based, fractional allowed (1.5 = the "and") |
 | `steps[].foot` | `L` or `R` |
 | `steps[].class` | one of the step classes below |
-| `steps[].weight` | optional, default true: `false` for a touch, where the foot lands but the weight stays on the other foot (the close on 4 in a grapevine) |
+| `steps[].weight` | optional, default true: `false` for a touch, where the foot lands but the weight stays on the other foot (the close on 4 in a grapevine). A touch barely registers as a landing, so the node scores it if it feels it but never counts it as missed |
+| `steps[].turn` | optional, degrees the dancer turns during this step, negative = left (the Electric Slide's `-90`, a quarter turn left, and later `90` back to the front, so the dancer never faces away from the tablet). Step classes are relative to the feet (the node removes the heading on every sample), so they mean the same after a turn. On the turn itself they do not: the foot's frame turns with it mid-swing (a forward step turning left reads as `side_in`). So the node judges a step on which a foot turns to a new heading as a turn instead, `turn_out` (away from the other foot: left with the left foot) or `turn_in`, from how far the foot rotates in the swing (over 53°; straight steps stay under 45°). That is the step with `turn` and the other foot's next step, which turns to catch up (the Electric Slide's 17 and 18). The chart still shows the class written here. A routine with turns may travel each loop (both feet the same way); its turns over all repeats must add up to whole circles |
 | `music` | optional: file name under `app/assets/music/`; without it the app makes a backing track at the routine's tempo (`app/lib/audio/song_synth.dart`: sticks for the count-in, then a groove with a sharp hit on every beat; its style follows the id, a waltz in 3/4). The song select previews the same music |
 
 ## Step classes
@@ -50,6 +51,7 @@ the left for the left foot and to the right for the right foot.
 | `back_out`, `back_in` | the same, diagonally backward: `back_out` is back-left for the left foot, back-right for the right |
 | `in_place` | lifts and lands on the same spot, with or without weight (a tap) |
 | `kick` | kicks forward without traveling |
+| `turn_out`, `turn_in` | not written in presets: the app schedules them (see `steps[].turn`) |
 
 In dance mode each node is told which classes its part of the routine uses. A
 travelling step that lands between two direction sectors (they are 45° wide, so
@@ -67,6 +69,8 @@ stepping foot; `in_place` may or may not), and over one loop each foot's
 forward travel adds up to zero (a diagonal counts one unit forward or back), and
 a foot that moves sideways one way also moves the other way, so the loop can
 repeat. Sideways only the direction is checked, because step sizes differ: in a
-grapevine a cross plus a close undoes two side steps.
+grapevine a cross plus a close undoes two side steps. A routine that turns (`steps[].turn`)
+may travel each loop instead, as long as both feet travel the same way (they
+do not drift apart) and the turns over all repeats add up to whole circles.
 
 Beat `b` happens at `t0 + (b − 1) × 60000 / bpm` ms.

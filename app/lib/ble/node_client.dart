@@ -44,7 +44,7 @@ abstract class NodeClient extends ChangeNotifier {
   double msAfter(int tNodeUs, int refAppMs) => nodeMsAfter(tNodeUs, refAppMs, offsetUs!);
 
   Future<int> syncTime({int rounds = 8});
-  Future<void> pushSchedule(int presetId, double bpm, List<(double, StepClass)> steps);
+  Future<void> pushSchedule(int presetId, double bpm, List<SchedStep> steps);
   Future<void> start(Mode mode, int t0AppMs);
   Future<void> stop();
   Future<void> calibrate();
@@ -220,7 +220,7 @@ class BleNodeClient extends NodeClient {
   }
 
   @override
-  Future<void> pushSchedule(int presetId, double bpm, List<(double, StepClass)> steps) async {
+  Future<void> pushSchedule(int presetId, double bpm, List<SchedStep> steps) async {
     final c = _need(_schedule);
     for (final chunk in encodeSchedule(presetId, bpm, steps)) {
       await c.write(chunk);

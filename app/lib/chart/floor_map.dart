@@ -185,6 +185,10 @@ class _FloorPainter extends CustomPainter {
   static final Path _leftSole = _rightSole.transform((Matrix4.identity()..scaleByDouble(-1, 1, 1, 1)).storage);
   static Path _sole(Role f) => f == Role.left ? _leftSole : _rightSole;
 
+  /// [path] (floor metres, around the origin) turned [a] radians anticlockwise:
+  /// a foot facing another wall after a turn.
+  static Path _turned(Path path, double a) => a == 0 ? path : path.transform(Matrix4.rotationZ(a).storage);
+
   static Path _ring(double r) => Path()..addOval(Rect.fromCircle(center: Offset.zero, radius: r));
 
   // ---- paint -----------------------------------------------------------------
@@ -319,8 +323,9 @@ class _FloorPainter extends CustomPainter {
 
   void _foot(Canvas canvas, Role f, FootPose p, {required bool active, required double pulse}) {
     final color = floorColor(f);
-    final floorPath = _place(_sole(f), p.pos);
-    final path = _place(_sole(f), p.pos, lift: p.lift);
+    final sole = _turned(_sole(f), p.heading);
+    final floorPath = _place(sole, p.pos);
+    final path = _place(sole, p.pos, lift: p.lift);
     // Shadow stays on the floor and softens as the foot rises.
     canvas.drawPath(
         floorPath.shift(Offset(2, 3 + 4 * p.lift)),
@@ -364,7 +369,7 @@ class _FloorPainter extends CustomPainter {
   void _ghost(Canvas canvas, FloorMove m, int k, double pulse) {
     final color = floorColor(m.foot);
     final strength = k == 0 ? 0.65 + 0.35 * pulse : (k == 1 ? 0.45 : 0.22);
-    final path = _place(_sole(m.foot), m.to);
+    final path = _place(_turned(_sole(m.foot), m.headTo), m.to);
     canvas.drawPath(path, Paint()..color = color.withValues(alpha: 0.10 + 0.12 * strength));
     _dashed(
         canvas,
@@ -377,7 +382,7 @@ class _FloorPainter extends CustomPainter {
         dash: 6,
         gap: 4);
     // The order of the coming steps, just ahead of the toe.
-    final at = _proj(m.to.translate(0, _footLen * 0.75));
+    final at = _proj(m.to + FloorPlan.rotate(const Offset(0, _footLen * 0.75), m.headTo));
     final rad = (_k * 0.045).clamp(9.0, 14.0);
     canvas.drawCircle(at, rad, Paint()..color = color.withValues(alpha: k == 0 ? 1 : 0.55));
     _text(canvas, '${k + 1}', at, rad * 1.15, color: const Color(0xFF0E0D0C), weight: FontWeight.w800);

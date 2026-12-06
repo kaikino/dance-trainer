@@ -23,7 +23,9 @@ import 'song_synth.dart';
 /// The clock does not tick by itself: read [nowBeat] once a frame (a Ticker).
 /// Listeners hear about play, pause and stop.
 class BeatClock extends ChangeNotifier {
-  BeatClock(this.preset) {
+  /// [clicksOnly]: play plain clicks on the beat instead of the routine's
+  /// music (the sound-sync test).
+  BeatClock(this.preset, {this.clicksOnly = false}) {
     _playerSub = _player.playerStateStream.listen((s) {
       // The player stopped while the clock thought it was playing (the output
       // went away, a player error).
@@ -40,6 +42,7 @@ class BeatClock extends ChangeNotifier {
   }
 
   final Preset preset;
+  final bool clicksOnly;
 
   /// just_audio's own interruption handling is off: it pauses on a call and
   /// then plays again by itself when the call ends, while the dance screen
@@ -85,7 +88,7 @@ class BeatClock extends ChangeNotifier {
 
   /// Track ms per wall ms: music is sped up or slowed for a tempo change; the
   /// generated track is made at the new tempo and plays at normal speed.
-  double get _rate => preset.music != null ? preset.tempo : 1.0;
+  double get _rate => preset.music != null && !clicksOnly ? preset.tempo : 1.0;
   double get _fileBeatMs => preset.beatMs * _rate;
   double get _countInFileMs => preset.countInBeats * _fileBeatMs;
 
@@ -115,7 +118,10 @@ class BeatClock extends ChangeNotifier {
   double? get anchorWallMs => _anchorWallMs;
 
   Future<void> prepare() async {
-    if (preset.music != null) {
+    if (clicksOnly) {
+      final f = await SongSynth.clicks(preset);
+      await _player.setFilePath(f.path);
+    } else if (preset.music != null) {
       await _player.setAsset('assets/music/${preset.music}');
       await _player.setSpeed(_rate);
     } else {

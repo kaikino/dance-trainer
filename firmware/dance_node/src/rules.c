@@ -9,7 +9,9 @@
 //   in cm; kick from shank pitch/height (toe-up and back near where it left);
 //   direction: nearest of 8 sectors (forward, the diagonals, side, back) or a
 //   cross in front / behind when the shank rolls inward after landing; the
-//   routine's classes (vocab) may replace an adjacent-sector call. Confidence
+//   routine's classes (vocab) may replace an adjacent-sector call. Before all
+//   that: a foot that turns more than 53° about the vertical in the swing is a
+//   quarter turn (turn_out / turn_in), whichever way it travelled. Confidence
 //   reaches 160 (the judge's default threshold) only away from every boundary.
 #include "rules.h"
 #include <math.h>
@@ -53,6 +55,7 @@
 #define RULE_KICK_LOW           5253    // 15 cm                ... back down within this ...
 #define RULE_KICK_LOW_Z         1401    // 4 cm                 ... after lifting this high
 #define RULE_SURE_KICK_PITCH    231     // 35°                  a kick is sure from here (or KICK_Z)
+#define RULE_TURN               350     // 53°                  the foot turns this much in the swing: a quarter turn
 
 #define QUIET_HW        2
 #define SETTLE_N        5
@@ -174,9 +177,10 @@ dt_step_class_t rules_classify_ex(const step_window_t *w, uint16_t vocab, uint8_
         settled[i] = aw2 < RULE_SETTLE_A2 && gm2[i] < RULE_SETTLE_G2;
     }
 
-    // 1. landing
+    // 1. landing: the earliest impact peak (first contact, not the toe / heel /
+    //    weight-transfer after-shocks that follow it)
     int imp = S;
-    for (int j = (S + 3 < n - 2 ? S + 3 : n - 2); j >= S - RULE_IMPACT_BACK; j--) {
+    for (int j = S - RULE_IMPACT_BACK; j <= (S + 3 < n - 2 ? S + 3 : n - 2); j++) {
         if (sm2[j] >= RULE_IMPACT2 && sm2[j] >= sm2[j - 1] && sm2[j] >= sm2[j + 1]) { imp = j; break; }
     }
     // 2. end ZUPT: settled for SETTLE_N samples, else the first planted sample
@@ -252,6 +256,8 @@ dt_step_class_t rules_classify_ex(const step_window_t *w, uint16_t vocab, uint8_
     th = 0;
     for (int i = s + 1; i <= imp; i++) { th += w->x[i][4]; tmin = imin64(tmin, th); tmax = imax64(tmax, th); }
     const int64_t prange = tmax - tmin;
+    int32_t yaw = 0;              // the foot's turn about the vertical in the swing (+ = away from the other foot)
+    for (int i = s + 1; i <= e; i++) yaw += w->x[i][5];
     int64_t ay_s = 0, az_s = 0;
     for (int i = e; i < e + ROLL_SAMPLES && i < n; i++) { ay_s += w->x[i][1]; az_s += w->x[i][2]; }
 
@@ -265,7 +271,13 @@ dt_step_class_t rules_classify_ex(const step_window_t *w, uint16_t vocab, uint8_
         f->pitch_range_deg = (float)((double)prange * DEG_PER_SUM);
         f->roll_deg = az_s ? (float)(atan2((double)ay_s, (double)az_s) * (180.0 / 3.141592653589793)) : 0;
         f->swing_ms = (float)((double)(m * 1000) / 104.0);
+        f->yaw = yaw;
+        f->yaw_deg = (float)((double)yaw * DEG_PER_SUM);
     }
+
+    // A quarter turn first: the foot's own frame turns with it, so where it went
+    // (X, Y) says nothing reliable (a forward step turning left reads as side_in).
+    if (yaw >= RULE_TURN || yaw <= -RULE_TURN) { *confidence = 230; return yaw > 0 ? DT_CLASS_TURN_OUT : DT_CLASS_TURN_IN; }
 
     // 5. decide. Confidence = 128 + smallest margin to a boundary, SURE (32) = 160
     //    only where the call is safe (baseline.py decide()).
@@ -311,6 +323,13 @@ dt_step_class_t rules_vocab_neighbour(dt_step_class_t cls, uint16_t vocab, const
         if (best < 0 || score[DIRS[i].cls] > score[DIRS[best].cls]) best = i;
     }
     return best < 0 ? cls : (dt_step_class_t)DIRS[best].cls;
+}
+
+dt_step_class_t rules_turn(const rules_features_t *f)
+{
+    if (f->yaw >= RULE_TURN) return DT_CLASS_TURN_OUT;
+    if (f->yaw <= -RULE_TURN) return DT_CLASS_TURN_IN;
+    return DT_CLASS_NONE;
 }
 
 dt_step_class_t rules_classify(const step_window_t *w, uint16_t vocab, uint8_t *confidence)

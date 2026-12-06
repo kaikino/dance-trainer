@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 /// The simulated node behaves like firmware where the recorder depends on it.
 void main() {
-  const steps = [(1.0, StepClass.forward), (2.0, StepClass.back), (3.0, StepClass.forward)];
+  const steps = [(1.0, StepClass.forward, false), (2.0, StepClass.back, false), (3.0, StepClass.forward, false)];
 
   Future<(FakeNodeClient, List<StepEvent>)> dance(Mode mode, {double pMissed = 0}) async {
     final n = FakeNodeClient(Role.left, seed: 1)

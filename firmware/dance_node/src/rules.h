@@ -19,9 +19,16 @@ typedef struct {
     float pitch_range_deg;      // shank pitch span over the window up to the landing
     float roll_deg;             // shank roll after landing (negative = leaning inward)
     float swing_ms;             // start → end ZUPT
+    int32_t yaw;                // the foot's turn in the swing, gyro z sum (+ = away from the other foot)
+    float yaw_deg;              // ... in degrees
 } rules_features_t;
 
 dt_step_class_t rules_classify_ex(const step_window_t *w, uint16_t vocab, uint8_t *confidence, rules_features_t *f);
+
+// DT_CLASS_TURN_OUT / _IN if the step was a quarter turn (the foot turned more
+// than RULE_TURN in the swing), else DT_CLASS_NONE. Every classifier defers to
+// it (model.c): its own frame turned with the foot, so its call means little.
+dt_step_class_t rules_turn(const rules_features_t *f);
 
 // The routine-vocabulary substitution rules_classify() applies, for another
 // classifier's call: an allowed travelling class within the adjacent sector of

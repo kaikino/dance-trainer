@@ -11,7 +11,16 @@ extern "C" {
 // the default build), the XGBoost trees (-DDT_CLASSIFIER_XGB, xgb.c) or the CNN
 // from ml/train.py (cnn.c).
 // vocab: the routine's classes as a bit mask (0 = any); see rules_classify().
-dt_step_class_t classify(const step_window_t *w, uint16_t vocab, uint8_t *confidence);
+// landing (may be NULL): the window index of the landing, first contact as
+// rules.c finds it (rules_features_t.imp). The window's own strike index
+// (WIN_PRE_SAMPLES) is the detector's anchor, the landing's last after-shock,
+// typically ~150 ms later; the judge times the step from the landing.
+// probs (may be NULL; DT_CLASS_COUNT entries): every class's probability, from
+// the classifier's own output (XGBoost, CNN: not limited to the routine), so the
+// judge can ask how likely the expected step was; probs[0] = -1 when the
+// classifier has none (the rule classifier).
+dt_step_class_t classify(const step_window_t *w, uint16_t vocab, uint8_t *confidence, int16_t *landing,
+                         float *probs);
 const char *classifier_name(void);
 
 // Per-strike rule features over serial (`rulesdbg on|off`, or build with

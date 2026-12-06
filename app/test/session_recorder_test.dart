@@ -26,7 +26,7 @@ class _ScriptedNode extends NodeClient {
   @override
   Future<int> syncTime({int rounds = 8}) async => offsetUs!;
   @override
-  Future<void> pushSchedule(int presetId, double bpm, List<(double, StepClass)> steps) async {}
+  Future<void> pushSchedule(int presetId, double bpm, List<SchedStep> steps) async {}
   @override
   Future<void> start(Mode mode, int t0AppMs) async {}
   @override

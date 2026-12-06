@@ -31,6 +31,8 @@ typedef enum {
     DT_CLASS_BACK_OUT,
     DT_CLASS_BACK_IN,
     DT_CLASS_CROSS_BEHIND,  // inward past the other foot, behind it
+    DT_CLASS_TURN_OUT,      // the foot turns a quarter away from the other foot (left on the left foot)
+    DT_CLASS_TURN_IN,       // ... towards it; rules.c decides both from the swing's rotation
     DT_CLASS_COUNT
 } dt_step_class_t;
 
@@ -108,8 +110,14 @@ typedef struct __attribute__((packed)) {
 
 typedef struct __attribute__((packed)) {
     uint16_t beat_x100;
-    uint8_t  step_class;
+    uint8_t  step_class;   // class | DT_SCHED_TOUCH for a step without weight
 } dt_sched_step_t;         // 3 bytes
+
+// A touch (the foot lands but the weight stays on the other one: the close on 4
+// in a grapevine) barely registers as a landing, so the detector usually misses
+// it. Judged like any step if a strike is matched to it, but never reported missed.
+#define DT_SCHED_TOUCH      0x80
+#define DT_SCHED_CLASS_MASK 0x7F
 
 typedef struct __attribute__((packed)) {
     uint16_t seq;

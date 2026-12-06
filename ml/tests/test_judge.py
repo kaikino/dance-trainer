@@ -1,5 +1,7 @@
 """judge.c timing: a step is not reported missed before its strike can arrive, and a
-step already reported missed is not matched afterwards.
+step already reported missed is not matched afterwards; a step is timed from the
+landing the classifier found, not the detector's anchor; a touch (DT_SCHED_TOUCH)
+is judged when struck and never reported missed.
 
 Compiles firmware/dance_node/src/judge.c for the host against stub FreeRTOS headers
 (the test includes judge.c to reach its static functions), then drives it with the
@@ -42,8 +44,15 @@ int xQueueSend(QueueHandle_t q, const void *item, uint32_t t) {
 int xQueueReceive(QueueHandle_t q, void *item, uint32_t t) { return 0; }
 uint32_t dt_now_us(void) { return now_us; }
 void dt_log(char level, const char *tag, const char *fmt, ...) {}
-uint16_t last_vocab;
-dt_step_class_t classify(const step_window_t *w, uint16_t vocab, uint8_t *c) { last_vocab = vocab; *c = next_conf; return next_cls; }
+uint16_t last_vocab; int16_t next_landing = WIN_PRE_SAMPLES;
+float next_probs[DT_CLASS_COUNT]; int have_probs = 0;
+dt_step_class_t classify(const step_window_t *w, uint16_t vocab, uint8_t *c, int16_t *landing, float *probs) {
+    last_vocab = vocab; *c = next_conf; if (landing) *landing = next_landing;
+    if (probs) { if (have_probs) memcpy(probs, next_probs, sizeof next_probs); else probs[0] = -1.0f; }
+    return next_cls; }
+void h_landing(int16_t i) { next_landing = i; }
+void h_probs(const float *p) { have_probs = p != 0; if (p) memcpy(next_probs, p, sizeof next_probs); }
+int h_p_threshold(void) { return P_THRESHOLD_DEFAULT; }
 void h_schedule(int n, const uint16_t *beat_x100, const uint8_t *cls, uint16_t bpm_x10, uint32_t t0) {
     dt_sched_header_t h = {0}; h.bpm_x10 = bpm_x10; h.n_steps = n;
     judge_init(); judge_schedule_begin(&h);
@@ -69,6 +78,8 @@ def build():
     lib.h_schedule.argtypes = [ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint16, ctypes.c_uint32]
     lib.h_tick.argtypes = [ctypes.c_uint32]
     lib.h_strike.argtypes = [ctypes.c_uint32, ctypes.c_uint32, ctypes.c_uint8, ctypes.c_uint8]
+    lib.h_landing.argtypes = [ctypes.c_int16]
+    lib.h_probs.argtypes = [ctypes.c_void_p]
     return lib
 
 
@@ -124,9 +135,120 @@ def test_late_strike_is_not_missed():
 def test_missed_step_is_not_matched_again():
     lib = build()
     lat = lib.h_latency_ms() / 1000
-    # A strike arriving after the step was already given up is an extra, not a second verdict.
-    ev = run(lib, [1.0], [(1.2, 1.0 + 0.3 + lat + 0.2)])
+    # A strike arriving after the step was already given up (2 windows + the latency +
+    # judge.c LANDING_BACK_MS, 289 ms) is an extra, not a second verdict.
+    ev = run(lib, [1.0], [(1.2, 1.0 + 0.3 + lat + 0.289 + 0.2)])
     assert [e[0] for e in ev] == [MISSED, EXTRA], ev
+
+
+def test_step_is_timed_from_the_landing_not_the_detector_anchor():
+    """The detector anchors the window on the landing's last after-shock; the
+    classifier's landing (first contact) is earlier, and the step's time."""
+    lib = build()
+    lat = lib.h_latency_ms() / 1000
+    anchor = 1.170                                  # detector: 170 ms after the beat (off beat if used)
+    lib.h_landing(lib_win_pre() - 16)               # first contact 16 samples (154 ms) earlier: +16 ms
+    ev = run(lib, [1.0], [(anchor, anchor + lat)])
+    assert [e[0] for e in ev] == [CORRECT], ev
+    assert abs(ev[0][3] - 16) <= 1, ev               # timing error from the landing
+    # The event's time is the landing, so time - timing error is the step's own time:
+    # the app places each verdict on its step that way, within 40 ms (session_score.dart).
+    land = 1_000_000 + int(anchor * 1e6) - 16 * 1_000_000 // 104
+    assert abs(ev[0][2] - land) <= 1, ev
+    assert abs(ev[0][2] - ev[0][3] * 1000 - (1_000_000 + 1_000_000)) <= 1000, ev   # beat 2 at 60 bpm = t0 + 1 s
+    lib.h_landing(lib_win_pre())                    # landing = anchor: the old behaviour
+    ev = run(lib, [1.0], [(anchor, anchor + lat)])
+    assert [e[0] for e in ev] == [OFF_BEAT], ev
+
+
+def test_every_judged_event_points_back_at_its_step():
+    """For any landing offset, an event's time minus its timing error is its
+    step's time (within the 1 ms rounding): what the app places verdicts by."""
+    lib = build()
+    lat = lib.h_latency_ms() / 1000
+    for off in (-30, -20, -10, 0, 3):
+        lib.h_landing(lib_win_pre() + off)
+        for late in (-0.1, 0.0, 0.12, 0.25):
+            anchor = 1.0 + late - off / 104       # so that the landing is `late` after the beat
+            ev = [e for e in run(lib, [1.0], [(anchor, anchor + lat)]) if e[0] in (CORRECT, OFF_BEAT)]
+            assert len(ev) == 1, (off, late, ev)
+            assert abs(ev[0][2] - ev[0][3] * 1000 - 2_000_000) <= 1000, (off, late, ev)
+
+
+def lib_win_pre() -> int:
+    return 100                                      # stepdet.h WIN_PRE_SAMPLES
+
+
+def test_touch_is_never_reported_missed_but_is_judged_when_struck():
+    lib = build()
+    lat = lib.h_latency_ms() / 1000
+    touch = 0x80                                    # DT_SCHED_TOUCH
+    beat_x100 = np.array([200, 300], dtype=np.uint16)          # beats 2, 3: t0 + 1 s, t0 + 2 s at 60 bpm
+    side_in = int(StepClass.SIDE_IN)
+    for struck in (False, True):
+        cls = np.array([int(StepClass.SIDE_OUT), side_in | touch], dtype=np.uint8)
+        lib.h_schedule(2, beat_x100.ctypes.data, cls.ctypes.data, 600, 1_000_000)
+        ctypes.c_int.in_dll(lib, "n_ev").value = 0
+        if struck:                                  # the touch is detected, on time, called side_in
+            lib.h_strike(1_000_000 + int((2.0 + lat) * 1e6), 1_000_000 + 2_000_000, side_in, 200)
+        for k in range(600):
+            lib.h_tick(1_000_000 + k * 10_000)
+        v = [(e[0], e[1]) for e in events(lib)]
+        side_out = int(StepClass.SIDE_OUT)
+        if struck:
+            assert sorted(v) == sorted([(CORRECT, side_in), (MISSED, side_out)]), v   # class without the flag
+        else:
+            assert v == [(MISSED, side_out)], v      # only the step with weight is missed
+
+
+def judge_with_probs(lib, probs: dict, expected: int, late_s: float = 0.0):
+    """One step of class `expected` at 1 s (60 bpm), struck `late_s` after it, judged
+    with these class probabilities. Returns (verdict, reported class, confidence)."""
+    p = np.zeros(13, dtype=np.float32)
+    for c, v in probs.items():
+        p[int(c)] = v
+    lib.h_probs(p.ctypes.data)
+    lat = lib.h_latency_ms() / 1000
+    beat_x100 = np.array([200], dtype=np.uint16)
+    cls = np.array([int(expected)], dtype=np.uint8)
+    lib.h_schedule(1, beat_x100.ctypes.data, cls.ctypes.data, 600, 1_000_000)
+    ctypes.c_int.in_dll(lib, "n_ev").value = 0
+    t = 1.0 + late_s
+    lib.h_strike(1_000_000 + int((t + lat) * 1e6), 1_000_000 + int(t * 1e6), 0, 0)
+    arr = (Ev * 512).in_dll(lib, "ev")
+    out = (arr[0].verdict, arr[0].cls, arr[0].conf)
+    lib.h_probs(None)
+    return out
+
+
+def test_with_probabilities_a_step_is_judged_by_the_expected_steps_probability():
+    lib = build()
+    S = StepClass
+    assert lib.h_p_threshold() == 26                              # 0.10 x 255
+    # A side step out where the routine has a step in: wrong, and reported as what was danced.
+    v, cls, conf = judge_with_probs(lib, {S.SIDE_OUT: 0.95, S.SIDE_IN: 0.02, S.BACK_OUT: 0.03}, S.SIDE_IN)
+    assert (v, cls, conf) == (WRONG, int(S.SIDE_OUT), 5)          # confidence = P(expected) x 255
+    # Not the top call, but likely enough (a sloppy diagonal): correct.
+    v, cls, conf = judge_with_probs(lib, {S.FORWARD_OUT: 0.6, S.FORWARD: 0.3, S.SIDE_OUT: 0.1}, S.FORWARD)
+    assert (v, cls, conf) == (CORRECT, int(S.FORWARD_OUT), 77)
+    # The threshold: 0.10 passes, 0.09 is wrong.
+    assert judge_with_probs(lib, {S.BACK: 0.9, S.FORWARD: 0.10}, S.FORWARD)[0] == CORRECT
+    assert judge_with_probs(lib, {S.BACK: 0.91, S.FORWARD: 0.09}, S.FORWARD)[0] == WRONG
+    # Likely enough but late: off beat, as before.
+    assert judge_with_probs(lib, {S.FORWARD: 0.8, S.FORWARD_OUT: 0.2}, S.FORWARD, late_s=0.2)[0] == OFF_BEAT
+
+
+def test_without_probabilities_only_a_confident_different_call_is_wrong():
+    """The rule classifier has no probabilities: the call's own confidence (160)."""
+    lib = build()
+    lat = lib.h_latency_ms() / 1000
+    for conf, verdict in ((159, CORRECT), (160, WRONG)):
+        beat_x100 = np.array([200], dtype=np.uint16)
+        cls = np.array([int(StepClass.SIDE_IN)], dtype=np.uint8)
+        lib.h_schedule(1, beat_x100.ctypes.data, cls.ctypes.data, 600, 1_000_000)
+        ctypes.c_int.in_dll(lib, "n_ev").value = 0
+        lib.h_strike(1_000_000 + int((1.0 + lat) * 1e6), 2_000_000, int(StepClass.BACK_OUT), conf)
+        assert events(lib)[0][0] == verdict, (conf, events(lib))
 
 
 def test_classifier_gets_the_routine_classes():

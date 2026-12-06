@@ -33,7 +33,7 @@ extern QueueHandle_t haptic_q;   // cue the dancer between calibration phases
 #define CAL_STILL_WAIT_MS 12000
 
 // Phase 2: several slides, which must agree.
-#define CAL_SLIDES         3
+#define CAL_SLIDES         2          // keep app/lib/ble/protocol.dart calSlides the same
 #define CAL_MAX_SPREAD_DEG 15.0f // any slide this far from the mean: redo
 #define RETURN_END_MS       200  // the slide has ended once still this long
 #define RETURN_WAIT_MS     4000  // how long to wait for the foot to start coming back

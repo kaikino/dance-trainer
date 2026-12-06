@@ -129,15 +129,15 @@ class SessionScore {
       final v = latest[i]!.verdict;
       if (v == Verdict.correct || v == Verdict.unjudged) continue;
       final s = preset.steps[i];
-      final key = (s.foot, s.stepClass);
+      final key = (s.foot, s.nodeClass); // as judged: a turn, not the preset's forward
       final g = groups[key];
       final did = latest[i]!.stepClass;
       groups[key] = (
         foot: s.foot,
-        step: s.stepClass,
+        step: s.nodeClass,
         count: (g?.count ?? 0) + 1,
         byVerdict: {...?g?.byVerdict, v: (g?.byVerdict[v] ?? 0) + 1},
-        didInstead: v == Verdict.wrongStep && did != StepClass.none && did != s.stepClass
+        didInstead: v == Verdict.wrongStep && did != StepClass.none && did != s.nodeClass
             ? {...?g?.didInstead, did: (g?.didInstead[did] ?? 0) + 1}
             : {...?g?.didInstead},
         first: g?.first ?? i,

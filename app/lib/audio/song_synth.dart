@@ -52,15 +52,40 @@ abstract final class SongSynth {
         waltz: p.beatsPerBar == 3,
       ));
 
+  /// Clicks only, one on every beat (a higher one on each bar's first beat),
+  /// timed like [track]: for the sound-sync test, where music would blur where
+  /// the beat is.
+  static Future<File> clicks(Preset p) =>
+      _file('clicks_${(p.bpm * 100).round()}_${p.countInBeats}_${p.beatsPerBar}_${p.lastBeat.round()}', (
+        bpm: p.bpm,
+        beatsPerBar: p.beatsPerBar,
+        countIn: p.countInBeats,
+        beats: p.countInBeats + p.lastBeat + 2,
+        id: 0,
+        waltz: false,
+      ), renderClicks);
+
+  /// The WAV bytes for [clicks]: beat 1 is the first sample after the count-in.
+  static Uint8List renderClicks(SongSpec s) {
+    final beatSec = 60 / s.bpm;
+    final out = Float32List((s.beats * beatSec * rate).ceil());
+    final m = _Mixer(out, Random(1));
+    for (var b = 0; b < s.beats.floor(); b++) {
+      final first = b >= s.countIn && (b - s.countIn) % s.beatsPerBar == 0;
+      m.sticks(b * beatSec, first ? 1600 : 1200);
+    }
+    return _wav(m.master(), rate);
+  }
+
   static final _inTest = !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
 
-  static Future<File> _file(String name, SongSpec spec) async {
+  static Future<File> _file(String name, SongSpec spec, [Uint8List Function(SongSpec) make = render]) async {
     final dir = await getTemporaryDirectory();
     final f = File('${dir.path}/${name}_v$_version.wav');
     if (await f.exists()) return f;
     // Off the UI thread, so a swipe on the song select does not stutter.
     // (Tests run it in place: an isolate does not finish in fake time.)
-    final bytes = _inTest ? render(spec) : await compute(render, spec);
+    final bytes = _inTest ? make(spec) : await compute(make, spec);
     final tmp = File('${f.path}.part');
     await tmp.writeAsBytes(bytes, flush: true);
     await tmp.rename(f.path);

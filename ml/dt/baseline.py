@@ -3,8 +3,10 @@ arithmetic throughout, so the two agree bit for bit; tests/test_rules_parity.py)
 
 Pedestrian-dead-reckoning on one int8 window (dt/windows.py), in physical units:
 
-  1. Landing: the latest sensor |a| peak >= 1.25 g near the strike index (the
-     detector anchors there; this re-finds it if the anchor drifted).
+  1. Landing: the earliest sensor |a| peak >= 1.25 g from 30 samples before the
+     strike index to 3 after: first contact. A landing rings (toe, heel drop,
+     weight transfer, the other foot), and the latest of those peaks came 125-175
+     ms after the foot had stopped travelling; the earliest is within ~30-60 ms.
   2. End ZUPT: the first sample after the landing from which the foot stays
      settled (|a_world| < 0.2 g, |gyro| < 60 dps) for 5 samples, so a heel drop
      after a ball landing and the shank rolling over the new stance foot are over
@@ -97,6 +99,9 @@ PHYS = dict(
     kick_low_cm=15.0,         # ... back down within this of where it left ...
     kick_low_z_cm=4.0,        # ... after lifting at least this high (a toe-up stamp does not)
     sure_kick_pitch_deg=35.0,  # confidence: a kick is sure from this pitch or kick_z_cm height
+    turn_deg=53.0,          # the foot turns at least this much about the vertical in the swing: a
+                            # quarter turn (turn_out / turn_in). Electric Slide recordings (Dec 2026):
+                            # turning steps 62-108°, every other step of every dancer at most 44°
 )
 QUIET_HW = 2
 SETTLE_N = 5
@@ -153,6 +158,7 @@ def thresholds(p: dict | None = None) -> dict:
         KICK_LOW=int(round(d2(p["kick_low_cm"]))),
         KICK_LOW_Z=int(round(d2(p["kick_low_z_cm"]))),
         SURE_KICK_PITCH=int(round(deg_sum(p["sure_kick_pitch_deg"]))),
+        TURN=int(round(deg_sum(p["turn_deg"]))),
     )
 
 
@@ -177,8 +183,11 @@ def _ddsum2(acc: list, k: int, e: int) -> int:
     return 2 * sv - v * (m + 1)
 
 
-def features(w: np.ndarray, T: dict = T) -> dict:
-    """All intermediate quantities, in window units and in physical units."""
+def features(w: np.ndarray, T: dict = T, landing: str = "earliest") -> dict:
+    """All intermediate quantities, in window units and in physical units.
+    landing: "earliest" (rules.c: the first impact peak near the strike) or
+    "latest" (the rule before Dec 2026, Python only, for comparison: the last
+    after-shock; plot_steps.py --compare latest)."""
     x = [[int(c) for c in row] for row in np.asarray(w, dtype=np.int8)]
     n = WIN_LEN; S = WIN_PRE
     ax = [r[0] for r in x]; ay = [r[1] for r in x]; az = [r[2] for r in x]
@@ -191,7 +200,8 @@ def features(w: np.ndarray, T: dict = T) -> dict:
 
     # 1. landing
     imp = S
-    for j in range(min(S + 3, n - 2), S - T["IMPACT_BACK"] - 1, -1):
+    order = range(S - T["IMPACT_BACK"], min(S + 3, n - 2) + 1)          # earliest first
+    for j in (reversed(order) if landing == "latest" else order):
         if sm2[j] >= T["IMPACT2"] and sm2[j] >= sm2[j - 1] and sm2[j] >= sm2[j + 1]:
             imp = j
             break
@@ -271,11 +281,14 @@ def features(w: np.ndarray, T: dict = T) -> dict:
     for i in range(s + 1, imp + 1):
         th += gy[i]; tmin = min(tmin, th); tmax = max(tmax, th)
     prange = tmax - tmin
+    # The foot's turn about the vertical in the swing (gz: + = away from the other
+    # foot, the right foot's window being mirrored).
+    yaw = sum(gz[s + 1:e + 1])
     r1 = min(e + ROLL_SAMPLES, n)
     ay_s = sum(ay[e:r1]); az_s = sum(az[e:r1])
 
     return dict(imp=imp, e=e, kpk=kpk, s=s, how=how, how_e=how_e, X=X, Y=Y, Z=Z, zmax_2m=zmax_2m, m=m,
-                pmin=pmin, prange=prange, ay_s=ay_s, az_s=az_s,
+                pmin=pmin, prange=prange, ay_s=ay_s, az_s=az_s, yaw=yaw, yaw_deg=yaw * DEG_PER_SUM,
                 dx_cm=X * CM_PER_D2, dy_cm=Y * CM_PER_D2, dz_cm=Z * CM_PER_D2,
                 zmax_cm=(zmax_2m / m * CM_PER_D2) if m else 0.0,
                 pmin_deg=pmin * DEG_PER_SUM, prange_deg=prange * DEG_PER_SUM,
@@ -355,6 +368,10 @@ def decide(f: dict, T: dict = T, vocab: int = 0) -> tuple[StepClass, int]:
     non-negative where divided (C and Python integer division agree).
     vocab: the routine's classes as a bit mask (direction()); 0 = unrestricted."""
     X, Y, m = f["X"], f["Y"], f["m"]
+    # A quarter turn first: the foot's own frame turns with it, so where it went
+    # (X, Y) says nothing reliable (a forward step turning left reads as side_in).
+    if turn(f, T) != StepClass.NONE:
+        return turn(f, T), 230
     pmin, zmax_2m = f["pmin"], f["zmax_2m"]
     d2 = X * X + Y * Y
     back = d2 < T["KICK_BACK"] * T["KICK_BACK"]
@@ -383,6 +400,13 @@ def decide(f: dict, T: dict = T, vocab: int = 0) -> tuple[StepClass, int]:
     md = min(127, SURE * (d2 - mv2) // (hi2 - mv2))
     c, ma, mr, _ = direction(X, Y, f["ay_s"], f["az_s"], vocab, T)
     return c, 128 + min(md, ma, mr, mk)
+
+
+def turn(f: dict, T: dict = T) -> StepClass:
+    """TURN_OUT / TURN_IN if features() describe a quarter turn, else NONE (rules.c rules_turn)."""
+    if abs(f["yaw"]) >= T["TURN"]:
+        return StepClass.TURN_OUT if f["yaw"] > 0 else StepClass.TURN_IN
+    return StepClass.NONE
 
 
 def classify(w: np.ndarray, vocab: int = 0) -> tuple[StepClass, int]:

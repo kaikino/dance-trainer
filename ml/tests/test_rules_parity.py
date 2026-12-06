@@ -49,7 +49,7 @@ class Features(ctypes.Structure):   # rules.h rules_features_t
     _fields_ = [("imp", ctypes.c_int16), ("e", ctypes.c_int16), ("s", ctypes.c_int16), ("how", ctypes.c_uint8), ("how_e", ctypes.c_uint8),
                 ("dx_cm", ctypes.c_float), ("dy_cm", ctypes.c_float), ("dz_cm", ctypes.c_float),
                 ("zmax_cm", ctypes.c_float), ("pitch_min_deg", ctypes.c_float), ("pitch_range_deg", ctypes.c_float),
-                ("roll_deg", ctypes.c_float), ("swing_ms", ctypes.c_float)]
+                ("roll_deg", ctypes.c_float), ("swing_ms", ctypes.c_float), ("yaw", ctypes.c_int32), ("yaw_deg", ctypes.c_float)]
 
 
 def c_classify(lib: ctypes.CDLL, w: np.ndarray, vocab: int = 0) -> tuple:
@@ -58,13 +58,13 @@ def c_classify(lib: ctypes.CDLL, w: np.ndarray, vocab: int = 0) -> tuple:
     conf = ctypes.c_uint8(0)
     f = Features()
     cls = lib.rules_classify_ex(ctypes.byref(sw), vocab, ctypes.byref(conf), ctypes.byref(f))
-    return cls, conf.value, (f.imp, f.e, f.s, f.how, f.how_e)
+    return cls, conf.value, (f.imp, f.e, f.s, f.how, f.how_e, f.yaw)
 
 
 def py_classify(w: np.ndarray, vocab: int = 0) -> tuple:
     f = baseline.features(w)
     cls, conf = baseline.decide(f, vocab=vocab)
-    return int(cls), int(conf), (f["imp"], f["e"], f["s"], f["how"], f["how_e"])
+    return int(cls), int(conf), (f["imp"], f["e"], f["s"], f["how"], f["how_e"], f["yaw"])
 
 
 def random_windows() -> list[np.ndarray]:
@@ -134,6 +134,28 @@ def test_thresholds_match():
     assert set(py) <= set(c_defs), f"missing in rules.c: {set(py) - set(c_defs)}"
     diff = {k: (c_defs[k], v) for k, v in py.items() if c_defs[k] != v}
     assert not diff, f"rules.c vs thresholds() (C, Python): {diff}"
+
+
+def test_quarter_turn():
+    """A step on which the foot turns ~90° about the vertical is a turn, out (+gz,
+    away from the other foot) or in, whatever it travelled; ~30° stays a step."""
+    lib = build_rules()
+    still = np.zeros((WIN_LEN, len(CHANNELS)), dtype=np.int8)
+    still[:, 2] = 16
+    base = still.copy()
+    base[40:90, 6] = 10; base[90:100, 6] = -10; base[40:100, 4] = 20; base[100, 2] = 60   # a step forward
+    f = baseline.features(base)
+    s, e = f["s"], f["e"]
+    for deg, want in [(90, baseline.StepClass.TURN_OUT), (-90, baseline.StepClass.TURN_IN), (30, None)]:
+        w = base.copy()
+        per = round(deg / baseline.DEG_PER_SUM / (e - s))     # spread the turn over the swing
+        w[s + 1:e + 1, 5] = per
+        py = py_classify(w)
+        assert c_classify(lib, w) == py
+        if want is None:
+            assert py[0] not in (baseline.StepClass.TURN_OUT, baseline.StepClass.TURN_IN), (deg, py)
+        else:
+            assert py[0] == want and py[1] == 230, (deg, py)
 
 
 def test_parity_random():

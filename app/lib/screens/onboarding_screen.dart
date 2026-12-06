@@ -210,7 +210,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           Icons.explore_rounded,
           'Calibration tells each node which way your toes point, so a forward step is judged as forward.'
         ),
-        (Icons.north_rounded, 'You slide each foot forward three times. It takes about a minute.'),
+        (Icons.north_rounded, 'You slide each foot forward twice. It takes under a minute.'),
       ],
       footer: Container(
         padding: const EdgeInsets.all(Space.lg),

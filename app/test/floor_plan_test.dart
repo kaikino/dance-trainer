@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'dart:convert';
 import 'dart:io';
 
@@ -24,7 +25,24 @@ void main() {
     });
   }
 
-  test('box step: a 6-beat loop, the right foot lands forward and out on 2', () {
+  test('electric slide: a quarter turn left, then back right to the front; never facing away', () {
+    final plan = FloorPlan(load('electric_slide.json'));
+    expect(plan.loopBeats, 36);                       // 2 walls x 18 counts: left, then front again
+    for (final m in plan.moves) {
+      expect(m.headTo.abs(), lessThanOrEqualTo(pi / 2 + 1e-9), reason: 'beat ${m.beat}');
+    }
+    expect(plan.foot(Role.left, 36.1).heading, closeTo(0, 1e-9));
+    const after = 18.1;                               // the scuff on 18 landed, before the next wall's first lift
+    final l = plan.foot(Role.left, after), r = plan.foot(Role.right, after);
+    expect(l.heading, closeTo(pi / 2, 1e-9));         // facing the left wall
+    expect(r.heading, closeTo(pi / 2, 1e-9));
+    // Side by side across the new facing: right foot on the dancer's right (towards the old front).
+    final across = FloorPlan.rotate(r.pos - l.pos, -pi / 2);
+    expect(across.dx, closeTo(FloorPlan.gap, 1e-9));
+    expect(across.dy, closeTo(0, 1e-9));
+  });
+
+    test('box step: a 6-beat loop, the right foot lands forward and out on 2', () {
     final plan = FloorPlan(load('box_step.json'));
     expect(plan.loopBeats, 6);
     final r = plan.foot(Role.right, 2.0).pos;

@@ -31,7 +31,9 @@ Advertised name: `DT-L` or `DT-R` by role.
 
 ```
 step_class: 0 none, 1 in_place, 2 forward, 3 back, 4 side_out, 5 cross (in front), 6 kick, 7 side_in,
-            8 forward_out, 9 forward_in, 10 back_out, 11 back_in, 12 cross_behind
+            8 forward_out, 9 forward_in, 10 back_out, 11 back_in, 12 cross_behind,
+            13 turn_out, 14 turn_in (the foot turns a quarter, away from / towards the other foot;
+            scheduled by the app for a step whose foot turns, decided on the node by rules.c rules_turn)
 verdict:    0 unjudged, 1 correct, 2 off_beat, 3 wrong_step, 4 missed, 5 extra
 mode:       0 idle, 1 capture, 2 dance
 role:       0 left, 1 right
@@ -80,7 +82,10 @@ Header chunk (7 bytes):
 | n_steps | u16 |
 
 Step chunk: `flags u8`, then N × 3 bytes `(beat_x100 u16, step_class u8)` for
-the steps meant for *this* node (the app filters by foot). The node accepts up
+the steps meant for *this* node (the app filters by foot). `step_class` bit 7
+(`0x80`, DT_SCHED_TOUCH) marks a touch (preset `"weight": false`): the node
+judges it like any step when a strike is matched to it, but never reports it
+missed, since a touch barely registers as a landing. The node accepts up
 to 80 steps per chunk, but the app sends 6 (19 bytes) so each write fits one
 27-byte link-layer packet: multi-packet writes dropped the link on our tablet.
 Node replaces its schedule when the header arrives and acknowledges nothing;
@@ -94,7 +99,7 @@ app reads Status.mode to confirm it is idle before writing.
 | 2 stop | — | back to idle |
 | 3 calibrate | — | starts a calibration run in the background; follow it in Status `cal_phase`. Stored in flash |
 | 4 buzz_test | `pattern u8` | fires a haptic pattern |
-| 5 set_threshold | `conf u8` | min confidence (0–255) to buzz; default 160 |
+| 5 set_threshold | `conf u8` | the wrong-step threshold: P(expected step) × 255 for a probabilistic classifier (default 26 = 0.10), or the call's confidence for the rule classifier (default 160) |
 | 6 set_window | `ms u16` | timing tolerance ± ms; default 150 |
 | 7 selftest | — | runs the model on stored windows, prints to serial |
 | 8 cal_cancel | — | stops a calibration run and restores the previous calibration |
@@ -104,11 +109,11 @@ app reads Status.mode to confirm it is idle before writing.
 | field | type | notes |
 | --- | --- | --- |
 | seq | u16 | per-session counter |
-| t_strike_node_us | u32 | foot-strike time |
-| step_class | u8 | model output |
-| confidence | u8 | 0–255 |
+| t_strike_node_us | u32 | the detector's strike time: the window's anchor (recordings cut their windows around it) |
+| step_class | u8 | model output; in dance mode with a probabilistic classifier (XGBoost, CNN), its own top call, not limited to the routine |
+| confidence | u8 | 0–255: the call's confidence; for a judged step with a probabilistic classifier, P(expected step) × 255 — the step is wrong under the threshold (default 26 = 0.10); the rule classifier: wrong only when the call differs with confidence ≥ 160 |
 | expected_class | u8 | 0 if none scheduled |
-| timing_err_ms | i16 | strike − expected; 0 if none scheduled |
+| timing_err_ms | i16 | landing − expected, where the landing is the first contact the classifier finds in the window (typically ~150 ms before the strike time, which sits on the landing's last after-shock); 0 if none scheduled |
 | verdict | u8 | 0 in capture mode |
 
 Missed steps are sent with `step_class = 0`, `t_strike_node_us` = expected time.

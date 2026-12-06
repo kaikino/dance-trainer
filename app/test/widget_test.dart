@@ -24,10 +24,15 @@ void main() {
     });
 
     test('schedule header + one chunk', () {
-      final chunks = encodeSchedule(1, 100.0, [(1.0, StepClass.forward), (3.0, StepClass.inPlace)]);
+      final chunks = encodeSchedule(1, 100.0, [(1.0, StepClass.forward, false), (3.0, StepClass.inPlace, false)]);
       expect(chunks.length, 2);
       expect(chunks[0], [0x01, 0x01, 0x00, 0xE8, 0x03, 0x02, 0x00]); // header, id 1, bpm 1000, n 2
       expect(chunks[1], [0x02, 0x64, 0x00, 0x02, 0x2C, 0x01, 0x01]); // last, beat 100 fwd, beat 300 in_place
+    });
+
+    test('a touch sets the class byte\'s top bit (DT_SCHED_TOUCH)', () {
+      final chunks = encodeSchedule(1, 100.0, [(4.0, StepClass.sideIn, true)]);
+      expect(chunks[1], [0x02, 0x90, 0x01, 0x87]); // beat 400, side_in (7) | 0x80
     });
 
     test('start command carries mode and t0', () {
@@ -74,7 +79,7 @@ void main() {
     });
 
     test('schedule from a beat on, for a rewind', () {
-      expect(p.scheduleFor(Role.left, fromBeat: 2), [(5.0, StepClass.forward)]);
+      expect(p.scheduleFor(Role.left, fromBeat: 2), [(5.0, StepClass.forward, false)]);
       expect(p.barStart(7.0), 5.0);
       expect(p.barStart(4.5), 1.0);
     });
@@ -95,7 +100,7 @@ void main() {
     });
 
     test('per-foot schedule', () {
-      expect(p.scheduleFor(Role.left), [(1.0, StepClass.forward), (5.0, StepClass.forward)]);
+      expect(p.scheduleFor(Role.left), [(1.0, StepClass.forward, false), (5.0, StepClass.forward, false)]);
     });
 
     test('beat timing', () {

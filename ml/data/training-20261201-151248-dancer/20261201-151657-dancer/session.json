@@ -1,0 +1,42 @@
+{
+  "session_id": "20261201-151657-dancer",
+  "dancer": "Kai",
+  "preset_id": 2,
+  "preset_name": "Grapevine",
+  "bpm": 110.0,
+  "mode": "capture",
+  "t0_app_ms": 1796167020818,
+  "segments": [
+    {
+      "from_beat": 1.0,
+      "t0_app_ms": 1796167020818,
+      "bpm": 110.0
+    }
+  ],
+  "nodes": {
+    "L": {
+      "offset_us": -1796166060992209,
+      "fw_version": 4
+    },
+    "R": {
+      "offset_us": -1796166071985736,
+      "fw_version": 4
+    }
+  },
+  "clock_syncs": [
+    {
+      "foot": "L",
+      "offset_us": -1796166060992209,
+      "fw_version": 4,
+      "synced_at_app_ms": 1796167017878
+    },
+    {
+      "foot": "R",
+      "offset_us": -1796166071985736,
+      "fw_version": 4,
+      "synced_at_app_ms": 1796167018361
+    }
+  ],
+  "app_version": "0.1.0",
+  "protocol_version": 1
+}

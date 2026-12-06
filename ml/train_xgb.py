@@ -26,6 +26,7 @@ import numpy as np
 import pandas as pd
 import xgboost as xgb
 
+import label
 from dt import baseline
 from dt.protocol import CLASS_NAMES, N_CLASSES
 from features import FEATURES
@@ -45,8 +46,8 @@ def routine_mask(session_id: str) -> int:
             j = json.loads(p.read_text())
             if j["id"] == pid:
                 mask = 0
-                for s in j["steps"]:          # OR, not sum: a routine repeats its steps
-                    mask |= 1 << int(CLASS_NAMES[s["class"]])
+                for _, _, c in label.expand(j):   # as scheduled (turns included); OR: steps repeat
+                    mask |= 1 << int(c)
                 return mask
     return 0
 

@@ -174,7 +174,7 @@ class SessionRecorder {
       final beatMs = 60000 / seg.bpm;
       final i = preset.nearestStep(role, 1 + (tAppMs - seg.t0AppMs) / beatMs, within: 250 / beatMs);
       if (i != null) {
-        label = preset.steps[i].stepClass.index;
+        label = preset.steps[i].nodeClass.index; // as the node judges it (ml/label.py the same)
         source = 'capture';
       }
     }

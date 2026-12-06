@@ -23,7 +23,7 @@ class FakeNodeClient extends NodeClient {
   bool calibrated = false;
   Mode _mode = Mode.idle;
   double _bpm = 100;
-  List<(double, StepClass)> _steps = [];
+  List<SchedStep> _steps = [];
   final _timers = <Timer>[];
   Timer? _streamTimer;
   int _seq = 0;
@@ -62,7 +62,7 @@ class FakeNodeClient extends NodeClient {
   }
 
   @override
-  Future<void> pushSchedule(int presetId, double bpm, List<(double, StepClass)> steps) async {
+  Future<void> pushSchedule(int presetId, double bpm, List<SchedStep> steps) async {
     _bpm = bpm;
     _steps = List.of(steps);
     debugPrint('fake $roleLabel: schedule preset=$presetId bpm=$bpm steps=${steps.length}');
@@ -77,11 +77,11 @@ class FakeNodeClient extends NodeClient {
     final beatUs = 60e6 / _bpm;
     final t0NodeUs = appMsToNodeUs(t0AppMs) & 0xffffffff;
     final nowNode = _nodeNowUs;
-    for (final (beat, cls) in _steps) {
+    for (final (beat, cls, touch) in _steps) {
       final dueNodeUs = (t0NodeUs + ((beat - 1) * beatUs).round()) & 0xffffffff;
       final fire = u32DeltaUs(dueNodeUs, nowNode);
       if (fire < 0) continue;
-      _timers.add(Timer(Duration(microseconds: fire), () => _step(dueNodeUs, cls)));
+      _timers.add(Timer(Duration(microseconds: fire), () => _step(dueNodeUs, cls, touch: touch)));
     }
     debugPrint('fake $roleLabel: start mode=${mode.name} t0=$t0NodeUs, ${_timers.length} steps queued');
   }
@@ -101,7 +101,7 @@ class FakeNodeClient extends NodeClient {
     StepClass.crossBehind: [StepClass.cross, StepClass.backIn],
   };
 
-  void _step(int dueNodeUs, StepClass expected) {
+  void _step(int dueNodeUs, StepClass expected, {bool touch = false}) {
     if (_mode == Mode.idle) return;
     final capture = _mode == Mode.capture;
     final r = _rng.nextDouble();
@@ -112,6 +112,8 @@ class FakeNodeClient extends NodeClient {
       // A real node only reports a missed step when it judges (dance mode);
       // in capture a step it did not feel sends nothing.
       if (capture) return;
+      // Nor does it report a touch it did not feel (judge.c: a touch is never missed).
+      if (touch) return;
       actual = StepClass.none;
       verdict = Verdict.missed;
       errMs = 0;
@@ -161,13 +163,13 @@ class FakeNodeClient extends NodeClient {
 
     unawaited(() async {
       await phase(CalPhase.still, 1800, slides: 0);
-      for (var i = 0; i < 3; i++) {
+      for (var i = 0; i < calSlides; i++) {
         await phase(CalPhase.slide, 1500, slides: i);
-        if (i < 2) await phase(CalPhase.back, 1500, slides: i + 1);
+        if (i < calSlides - 1) await phase(CalPhase.back, 1500, slides: i + 1);
       }
       if (run != _calRun) return;
       calibrated = true;
-      await phase(CalPhase.done, 0, slides: 3);
+      await phase(CalPhase.done, 0, slides: calSlides);
     }());
   }
 

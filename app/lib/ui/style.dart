@@ -30,6 +30,8 @@ String stepLabel(StepClass c, [Role? foot]) {
     StepClass.crossBehind => 'cross behind',
     StepClass.kick => 'kick',
     StepClass.inPlace => 'tap',
+    StepClass.turnOut => foot == null ? 'turn out' : 'turn ${foot == Role.left ? 'left' : 'right'}',
+    StepClass.turnIn => foot == null ? 'turn in' : 'turn ${foot == Role.left ? 'right' : 'left'}',
     StepClass.none => 'no step',
   };
 }
@@ -49,6 +51,8 @@ String stepHelp(StepClass c) => switch (c) {
       StepClass.crossBehind => 'Step this foot across behind the other foot.',
       StepClass.kick => 'Swing the foot forward off the floor.',
       StepClass.inPlace => 'Touch the floor where you stand, no travel.',
+      StepClass.turnOut => 'Turn a quarter on this step, away from the other foot: left with the left foot.',
+      StepClass.turnIn => 'Turn a quarter on this step, towards the other foot: right with the left foot.',
       StepClass.none => '',
     };
 
@@ -99,6 +103,8 @@ IconData? stepIcon(StepClass c, Role foot) {
     StepClass.crossBehind => left ? Icons.subdirectory_arrow_right_rounded : Icons.subdirectory_arrow_left_rounded,
     StepClass.kick => Icons.keyboard_double_arrow_up_rounded,
     StepClass.inPlace => Icons.adjust_rounded,
+    StepClass.turnOut => left ? Icons.turn_left_rounded : Icons.turn_right_rounded,
+    StepClass.turnIn => left ? Icons.turn_right_rounded : Icons.turn_left_rounded,
     StepClass.none => null,
   };
 }

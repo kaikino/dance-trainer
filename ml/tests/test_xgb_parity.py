@@ -31,7 +31,7 @@ from features import FEATURES  # noqa: E402
 from test_rules_parity import Features, StepWindow, random_windows, simulated_windows  # noqa: E402
 
 SRC = ROOT / "firmware/dance_node/src"
-N_CLASSES = 13
+N_CLASSES = len(baseline.StepClass)
 
 
 def build(header: Path) -> ctypes.CDLL:
@@ -110,16 +110,17 @@ def test_board_call_routine_limit():
     assert export_xgb.board_call(p, 1 << fwd)[0] == in_place                     # in place is never replaced
 
 
-TRAINED = ROOT / "ml/runs/tablet"
+TRAINED = ROOT / "ml/runs/xgb-tuned"          # tune_xgb.py's model, the one exported to the board
+WINDOWS = ROOT / "ml/runs/all/windows.npz"
 
 
-@pytest.mark.skipif(not (TRAINED / "xgb/model.json").exists() or not (TRAINED / "windows.npz").exists(),
-                    reason="no trained model in runs/tablet")
+@pytest.mark.skipif(not (TRAINED / "model.json").exists() or not WINDOWS.exists(),
+                    reason="no tuned model in runs/xgb-tuned (tune_xgb.py) or windows in runs/all")
 def test_parity_trained_model():
     d = Path(tempfile.mkdtemp())
     for f in ("model.json", "meta.json"):
-        (d / f).write_text((TRAINED / "xgb" / f).read_text())
-    npz = np.load(TRAINED / "windows.npz")
+        (d / f).write_text((TRAINED / f).read_text())
+    npz = np.load(WINDOWS)
     ws = list(npz["x"])
     right = [str(f) == "R" for f in npz["foot"]]
     masks = {s: train_xgb.routine_mask(str(s)) for s in set(npz["session"])}

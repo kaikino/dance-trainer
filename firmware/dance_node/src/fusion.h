@@ -36,7 +36,7 @@ void fusion_gyro_bias(float out[3]);          // dps, foot frame, as currently t
 
 // Runs in its own task; these calls return at once and fusion_cal_phase() follows
 // progress. (1) Waits for 1.5 s of real stillness → gravity alignment and gyro
-// bias. (2) Three slides forward, foot brought back between them; they must agree
+// bias. (2) Two slides forward, foot brought back between them; they must agree
 // within 15°. Short buzz = slide now, double buzz = done, long buzz = failed. A
 // failed slide leaves the node tilt-only rather than keeping an old direction.
 // Stored in flash, so a node keeps its calibration across power cycles.

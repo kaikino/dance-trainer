@@ -31,7 +31,7 @@ spare, whatever is stored.
 | Command | Does |
 | --- | --- |
 | `status` | role, mode, battery, BLE state, calibration, node clock |
-| `cal` | calibration (same as the app's Calibrate): stand with the feet parallel and under the hips (about a foot-width between them), weight on both, and keep still until it starts by itself, then short buzz = slide the foot forward, three times, bringing it back between slides. Double buzz = done, long buzz = failed (see the log). Each slide's angle is logged |
+| `cal` | calibration (same as the app's Calibrate): stand with the feet parallel and under the hips (about a foot-width between them), weight on both, and keep still until it starts by itself, then short buzz = slide the foot forward, twice, bringing it back between them. Double buzz = done, long buzz = failed (see the log). Each slide's angle is logged |
 | `calcancel` | stop a calibration and restore the previous one |
 | `buzz [1\|2\|3]` | short / double / long motor pattern |
 | `selftest` | runs the CNN on 20 embedded windows, prints `idx,class,conf,us` |

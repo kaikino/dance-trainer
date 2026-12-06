@@ -13,22 +13,46 @@ class FloorPlan {
     final pos = {Role.left: const Offset(-gap / 2, 0), Role.right: const Offset(gap / 2, 0)};
     start = Map.of(pos);
     final lastBeat = {Role.left: double.negativeInfinity, Role.right: double.negativeInfinity};
+    // The way the dancer faces (radians, anticlockwise from the front) and each
+    // foot's own heading: a step is worked out in the dancer's frame and turned
+    // onto the floor; after a turning step the dancer faces the new wall, and
+    // each foot turns to it when it next moves.
+    var facing = 0.0;
+    final heading = {Role.left: 0.0, Role.right: 0.0};
     for (final i in preset.beatOrder) {
       final s = preset.steps[i];
       final from = pos[s.foot]!;
-      final to = landing(s.stepClass, s.foot, from, pos[_other(s.foot)]!);
+      final fromB = rotate(from, -facing);
+      final otherB = rotate(pos[_other(s.foot)]!, -facing);
+      // A touch (no weight) lands beside the other foot, whichever way it came
+      // from: the close in a grapevine, the touches and the scuff in an Electric
+      // Slide, which after a turn closes up beside the foot that turned.
+      final toB = s.weight ? landing(s.stepClass, s.foot, fromB, otherB) : besideOther(s.foot, otherB);
+      final to = rotate(toB, facing);
+      final turned = facing - s.turnDeg * pi / 180;   // "turn" < 0 = left = anticlockwise
       // The swing ends on the beat (the landing is the beat); it starts
       // [liftBeats] before, at the chart's lift line, never before the same
       // foot's previous landing.
       final room = s.beat - lastBeat[s.foot]!;
       final dur = min(liftBeats, max(0.25, room * 0.75));
-      final m = FloorMove(i, s.foot, s.stepClass, s.beat, dur, from, to);
+      final m = FloorMove(i, s.foot, s.stepClass, s.beat, dur, from, to,
+          frame: facing, fromB: fromB, toB: toB, headFrom: heading[s.foot]!, headTo: turned);
       moves.add(m);
       _byFoot[s.foot]!.add(m);
       pos[s.foot] = to;
       lastBeat[s.foot] = s.beat;
+      heading[s.foot] = turned;
+      facing = turned;
     }
   }
+
+  /// Where a touch by [foot] lands: beside the other foot, on its own side.
+  static Offset besideOther(Role foot, Offset other) =>
+      Offset(other.dx + (foot == Role.left ? -1.0 : 1.0) * gap, other.dy);
+
+  /// [p] turned [a] radians anticlockwise about the floor's origin.
+  static Offset rotate(Offset p, double a) =>
+      a == 0 ? p : Offset(p.dx * cos(a) - p.dy * sin(a), p.dx * sin(a) + p.dy * cos(a));
 
   final Preset preset;
   late final Map<Role, Offset> start;
@@ -64,7 +88,8 @@ class FloorPlan {
       StepClass.backIn => Offset(beside, from.dy - stride),
       StepClass.cross => Offset(other.dx - o * crossPast, other.dy + crossDepth),
       StepClass.crossBehind => Offset(other.dx - o * crossPast, other.dy - crossDepth),
-      StepClass.inPlace || StepClass.kick || StepClass.none => from,
+      // A turn is scheduled for the node (PresetStep.nodeClass), never written in a preset.
+      StepClass.inPlace || StepClass.kick || StepClass.none || StepClass.turnOut || StepClass.turnIn => from,
     };
   }
 
@@ -84,13 +109,14 @@ class FloorPlan {
     if (lo == 0) return FootPose(start[f]!, 0, null, null);
     final m = list[lo - 1];
     final t = (beat - (m.beat - m.dur)) / m.dur;
-    if (t >= 1) return FootPose(m.to, 0, null, m);
+    if (t >= 1) return FootPose(m.to, 0, null, m, heading: m.headTo);
     final e = _ease(t);
-    var p = Offset.lerp(m.from, m.to, e)!;
+    // In the dancer's frame for this step (forward = up), turned onto the floor at the end.
+    var p = Offset.lerp(m.fromB, m.toB, e)!;
     if (m.cls == StepClass.sideIn) {
       // A close is a sideways move: any forward or back part (out of a cross)
       // is done early, then the foot slides in beside the other.
-      p = Offset(p.dx, m.from.dy + (m.to.dy - m.from.dy) * _ease(min(1.0, t / 0.45)));
+      p = Offset(p.dx, m.fromB.dy + (m.toB.dy - m.fromB.dy) * _ease(min(1.0, t / 0.45)));
     }
     var lift = sin(pi * t);
     if (m.cls == StepClass.kick) {
@@ -103,7 +129,8 @@ class FloorPlan {
       final d = m.cls == StepClass.cross ? 1.0 : -1.0;
       p = p.translate(0, d * 0.12 * sin(pi * t));
     }
-    return FootPose(p, lift, m, lo >= 2 ? list[lo - 2] : null, progress: t);
+    return FootPose(rotate(p, m.frame), lift, m, lo >= 2 ? list[lo - 2] : null,
+        progress: t, heading: m.headFrom + (m.headTo - m.headFrom) * e);
   }
 
   /// The floor the routine covers: every spot a foot lands on (metres).
@@ -141,10 +168,13 @@ class FloorPlan {
     for (var len = bpb; len < preset.lastBeat; len += bpb) {
       final first = steps.where((s) => s.beat < len + 1).toList();
       if (first.isEmpty || first.length >= steps.length) continue;
+      // With turns the floor pattern repeats only once they add up to whole circles.
+      if (first.fold<int>(0, (t, s) => t + s.turnDeg) % 360 != 0) continue;
       var same = true;
       for (var k = 0; k < first.length && k + first.length < steps.length && same; k++) {
         final a = steps[k], b = steps[k + first.length];
-        same = (b.beat - a.beat - len).abs() < 1e-6 && a.foot == b.foot && a.stepClass == b.stepClass;
+        same = (b.beat - a.beat - len).abs() < 1e-6 && a.foot == b.foot && a.stepClass == b.stepClass &&
+            a.turnDeg == b.turnDeg;
       }
       if (same) return len;
     }
@@ -155,18 +185,32 @@ class FloorPlan {
 }
 
 class FloorMove {
-  const FloorMove(this.index, this.foot, this.cls, this.beat, this.dur, this.from, this.to);
+  const FloorMove(this.index, this.foot, this.cls, this.beat, this.dur, this.from, this.to,
+      {this.frame = 0, Offset? fromB, Offset? toB, this.headFrom = 0, this.headTo = 0})
+      : fromB = fromB ?? from,
+        toB = toB ?? to;
   final int index; // into Preset.steps
   final Role foot;
   final StepClass cls;
   final double beat; // landing
   final double dur; // swing length in beats
-  final Offset from, to;
+  final Offset from, to; // on the floor
+
+  /// The way the dancer faced for this step (radians, anticlockwise), and
+  /// [from] / [to] in that frame (forward = +y): the step's own geometry.
+  final double frame;
+  final Offset fromB, toB;
+
+  /// The foot's heading before and after the step (radians, anticlockwise).
+  final double headFrom, headTo;
 }
 
 class FootPose {
-  const FootPose(this.pos, this.lift, this.move, this.previous, {this.progress = 1});
+  const FootPose(this.pos, this.lift, this.move, this.previous, {this.progress = 1, this.heading = 0});
   final Offset pos;
+
+  /// Which way the foot points (radians, anticlockwise from the front).
+  final double heading;
   final double lift; // 0 planted .. ~1 top of the swing
   final FloorMove? move; // the move in progress or last landed
   final FloorMove? previous;

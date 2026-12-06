@@ -25,7 +25,7 @@ class CalibrateScreen extends StatefulWidget {
 }
 
 class _CalibrateScreenState extends State<CalibrateScreen> {
-  static const _slides = 3;
+  static const _slides = calSlides;
   static const _startTimeout = Duration(seconds: 6);
   static const _runTimeout = Duration(seconds: 90);
 

@@ -3,7 +3,7 @@
 #include <math.h>
 #include <string.h>
 
-DT_STATIC_ASSERT(MODEL_WIN_LEN == WIN_LEN && MODEL_CHANNELS == WIN_CHANNELS && MODEL_CLASSES == DT_CLASS_COUNT,
+DT_STATIC_ASSERT(MODEL_WIN_LEN == WIN_LEN && MODEL_CHANNELS == WIN_CHANNELS && MODEL_CLASSES <= DT_CLASS_COUNT,
                  "model_weights.h does not match stepdet.h / dt_protocol.h; re-run ml/export.py");
 
 #define POOL_LEN (WIN_LEN / 2)
@@ -49,16 +49,19 @@ int cnn_forward(const int8_t x[WIN_LEN][WIN_CHANNELS], float probs[DT_CLASS_COUN
     for (int o = 0; o < MODEL_CONV2_OUT; o++) gap[o] /= (float)POOL_LEN;
 
     // Dense + softmax.
-    float logits[DT_CLASS_COUNT], mx = -INFINITY;
-    for (int c = 0; c < DT_CLASS_COUNT; c++) {
+    // A model trained before the turn classes has fewer outputs: those are 0
+    // (rules_turn decides turns, model.c).
+    float logits[MODEL_CLASSES], mx = -INFINITY;
+    for (int c = 0; c < MODEL_CLASSES; c++) {
         float acc = MODEL_B3[c];
         for (int i = 0; i < MODEL_CONV2_OUT; i++) acc += gap[i] * MODEL_W3[i][c];
         logits[c] = acc;
         if (acc > mx) mx = acc;
     }
     float sum = 0;
-    for (int c = 0; c < DT_CLASS_COUNT; c++) { probs[c] = expf(logits[c] - mx); sum += probs[c]; }
+    for (int c = 0; c < MODEL_CLASSES; c++) { probs[c] = expf(logits[c] - mx); sum += probs[c]; }
     int best = 0;
-    for (int c = 0; c < DT_CLASS_COUNT; c++) { probs[c] /= sum; if (probs[c] > probs[best]) best = c; }
+    for (int c = 0; c < MODEL_CLASSES; c++) { probs[c] /= sum; if (probs[c] > probs[best]) best = c; }
+    for (int c = MODEL_CLASSES; c < DT_CLASS_COUNT; c++) probs[c] = 0.0f;
     return best;
 }

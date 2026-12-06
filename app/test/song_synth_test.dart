@@ -54,6 +54,16 @@ void main() {
     });
   }
 
+  test('the sound-sync clicks: a click on every beat and silence between, no music', () {
+    const bpm = 75.0, beats = 8.0;
+    final pcm = pcmOf(SongSynth.renderClicks((bpm: bpm, beatsPerBar: 4, countIn: 0, beats: beats, id: 0, waltz: false)));
+    const beatSec = 60 / bpm;
+    for (var k = 0; k < beats; k++) {
+      expect(rms(pcm, k * beatSec, 25), greaterThan(1000), reason: 'click on beat ${k + 1}');
+      expect(rms(pcm, k * beatSec + 0.3, 200), lessThan(30), reason: 'nothing between beats ${k + 1} and ${k + 2}');
+    }
+  });
+
   test('routines get different music: style by id, waltz for 3/4', () {
     Preset p(int id, int bpb) =>
         Preset(id, 'p', 96, 4, const [PresetStep(1, Role.left, StepClass.forward)], beatsPerBar: bpb);

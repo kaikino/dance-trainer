@@ -62,10 +62,27 @@ def load_preset(preset_id: int) -> dict:
 
 
 def expand(preset: dict) -> list[tuple[float, str, int]]:
-    steps = preset["steps"]
+    """(beat, foot, class) for every scheduled step over the repeats, as the app
+    sends them to the nodes (Preset.scheduleFor): a step on which the foot turns
+    to a new heading is a turn (turn_out away from the other foot, turn_in
+    towards it) whatever its class in the preset. The dancer turns on the step
+    with "turn"; each foot turns with its next step after that (the Electric
+    Slide's count 17 for the left foot, the scuff on 18 for the right)."""
+    steps = sorted(preset["steps"], key=lambda s: s["beat"])
     span = preset.get("length_beats") or max(s["beat"] for s in steps)
     reps = preset.get("repeats", 1) if preset.get("loop") else 1
-    return [(s["beat"] + r * span, s["foot"], CLASS_NAMES[s["class"]]) for r in range(reps) for s in steps]
+    out = []
+    facing, heading = 0, {"L": 0, "R": 0}          # degrees, + = left (anticlockwise)
+    for r in range(reps):
+        for s in steps:
+            facing -= s.get("turn", 0)              # "turn" < 0 = left
+            cls = CLASS_NAMES[s["class"]]
+            d = (facing - heading[s["foot"]] + 180) % 360 - 180
+            if d:
+                cls = CLASS_NAMES["turn_out" if (d > 0) == (s["foot"] == "L") else "turn_in"]
+            heading[s["foot"]] = facing
+            out.append((s["beat"] + r * span, s["foot"], cls))
+    return out
 
 
 def strike_app_ms(ev: pd.DataFrame, meta: dict, ref_app_ms: float) -> pd.Series:

@@ -9,7 +9,7 @@ import '../store/settings.dart';
 import '../ui/tokens.dart';
 
 /// Measures how long this device takes to turn "play" into sound: a slow click
-/// track plays and the dancer taps along. The median gap between a tap and the
+/// track (clicks only, no music) plays and the dancer taps along. The median gap between a tap and the
 /// click it belongs to is the delay the beat clock shifts the chart and t0 by.
 class SoundSyncDialog extends StatefulWidget {
   const SoundSyncDialog({super.key});
@@ -27,8 +27,10 @@ class _SoundSyncDialogState extends State<SoundSyncDialog> {
   static const _skip = 3; // ignore taps on the first clicks while the dancer locks on
   static const _want = 10;
 
-  final _clock = BeatClock(Preset(0, 'Sound sync', _bpm, 0,
-      [for (var b = 1; b <= 20; b++) PresetStep(b.toDouble(), Role.left, StepClass.inPlace)]));
+  final _clock = BeatClock(
+      Preset(0, 'Sound sync', _bpm, 0,
+          [for (var b = 1; b <= 20; b++) PresetStep(b.toDouble(), Role.left, StepClass.inPlace)]),
+      clicksOnly: true);
   final _offsets = <double>[];
   bool _running = false;
   int? _result;

@@ -18,14 +18,24 @@ final String uuidStream = dtUuid(0x0007);
 /// sideIn: inward to close up beside the other foot; cross: inward past it,
 /// in front; crossBehind: inward past it, behind. The diagonals' out/in are
 /// relative to the midline like sideOut/sideIn: forwardOut is forward-left for
-/// the left foot and forward-right for the right foot.
-enum StepClass { none, inPlace, forward, back, sideOut, cross, kick, sideIn, forwardOut, forwardIn, backOut, backIn, crossBehind }
+/// the left foot and forward-right for the right foot. turnOut / turnIn: the
+/// foot turns a quarter on the step, away from the other foot (left on the left
+/// foot) or towards it; the node decides it from the foot's rotation. Presets
+/// never name them: [Preset] schedules them for a step whose foot turns
+/// (PresetStep.nodeClass).
+enum StepClass {
+  none, inPlace, forward, back, sideOut, cross, kick, sideIn, forwardOut, forwardIn, backOut, backIn, crossBehind,
+  turnOut, turnIn,
+}
 
 enum Verdict { unjudged, correct, offBeat, wrongStep, missed, extra }
 
 enum Mode { idle, capture, dance }
 
 enum Role { left, right }
+
+/// Slides forward per foot in a calibration (firmware fusion.c CAL_SLIDES).
+const calSlides = 2;
 
 enum Haptic { none, short, double, long }
 
@@ -46,6 +56,8 @@ const stepClassNames = {
   'back_out': StepClass.backOut,
   'back_in': StepClass.backIn,
   'cross_behind': StepClass.crossBehind,
+  'turn_out': StepClass.turnOut,
+  'turn_in': StepClass.turnIn,
 };
 
 const schedFlagHeader = 0x01;
@@ -169,9 +181,16 @@ class StreamBatch {
   }
 }
 
+/// One scheduled step for a node: its beat, its class, and whether it is a touch
+/// (no weight: the node judges it if it feels it, never reports it missed).
+typedef SchedStep = (double beat, StepClass cls, bool touch);
+
+/// Class byte bit marking a touch (dt_protocol.h DT_SCHED_TOUCH).
+const schedTouch = 0x80;
+
 /// Builds the chunked Schedule writes for one node. `steps` is already filtered
-/// to this node's foot. Each entry: (beat, class).
-List<Uint8List> encodeSchedule(int presetId, double bpm, List<(double, StepClass)> steps) {
+/// to this node's foot.
+List<Uint8List> encodeSchedule(int presetId, double bpm, List<SchedStep> steps) {
   // 6 steps = 19-byte writes, which fit one 27-byte link-layer packet. Longer
   // writes (split across packets) dropped the link on the PEICHENG tablet.
   const maxPerChunk = 6;
@@ -188,7 +207,7 @@ List<Uint8List> encodeSchedule(int presetId, double bpm, List<(double, StepClass
     final d = ByteData(1 + 3 * part.length)..setUint8(0, last ? schedFlagLast : 0);
     for (var j = 0; j < part.length; j++) {
       d.setUint16(1 + 3 * j, (part[j].$1 * 100).round(), Endian.little);
-      d.setUint8(3 + 3 * j, part[j].$2.index);
+      d.setUint8(3 + 3 * j, part[j].$2.index | (part[j].$3 ? schedTouch : 0));
     }
     chunks.add(d.buffer.asUint8List());
   }
