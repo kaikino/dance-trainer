@@ -128,6 +128,24 @@ class StepLegend extends StatelessWidget {
             text: 'A small outlined step: put the foot down without putting your weight on it, '
                 'then move the same foot again.',
           ),
+          // A turn is drawn as on the chart: the turn arrow with a ring round it.
+          row(
+            leading: [
+              for (final left in [true, false])
+                Container(
+                  width: 40,
+                  height: 40,
+                  margin: const EdgeInsets.only(right: Space.sm),
+                  child: CustomPaint(
+                    painter: _TurnBadge(left: left, fill: scheme.primary),
+                    child: Center(child: Icon(turnIcon(left: left), color: scheme.onPrimary, size: 16)),
+                  ),
+                ),
+            ],
+            title: 'Turn left, turn right',
+            text: 'A quarter turn to face a new wall. The ring goes the way you turn. '
+                'Turn on the step, then the other foot turns with you on its next step.',
+          ),
           const SectionHeader('Colours'),
           for (final v in scoredVerdicts)
             row(
@@ -139,4 +157,21 @@ class StepLegend extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A turn as the chart draws it, legend-sized: the step's circle and the ring.
+class _TurnBadge extends CustomPainter {
+  _TurnBadge({required this.left, required this.fill});
+  final bool left;
+  final Color fill;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    canvas.drawCircle(c, 11, Paint()..color = fill);
+    paintTurnRing(canvas, c, 15, left: left, color: fill, width: 2.5); // inside the 40 px slot
+  }
+
+  @override
+  bool shouldRepaint(_TurnBadge old) => old.left != left || old.fill != fill;
 }

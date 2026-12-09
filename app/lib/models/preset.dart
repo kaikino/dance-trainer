@@ -23,11 +23,20 @@ class PresetStep {
   /// What the node judges this step as: [stepClass], or a quarter turn
   /// (turnOut / turnIn) when the foot turns to a new heading on it: the step
   /// with the turn, and the other foot's next step, which turns to catch up
-  /// (the Electric Slide's counts 17 and 18). The foot's own frame turns with
+  /// (the Electric Slide's counts 16 and 17). The foot's own frame turns with
   /// it, so the node cannot tell where it travelled; it can tell that it turned.
   final StepClass nodeClass;
   const PresetStep(this.beat, this.foot, this.stepClass, {this.weight = true, this.turnDeg = 0, StepClass? nodeClass})
       : nodeClass = nodeClass ?? stepClass;
+
+  /// Which way the dancer turns on this step, as they see it: true left,
+  /// false right, null for no turn. Both steps of a turn have one: the step
+  /// with the turn and the other foot's step that catches up ([nodeClass]).
+  bool? get turnsLeft => switch (nodeClass) {
+        StepClass.turnOut => foot == Role.left, // away from the other foot
+        StepClass.turnIn => foot == Role.right,
+        _ => null,
+      };
 }
 
 /// A choreography from presets/*.json (see docs/preset-format.md).
@@ -45,8 +54,23 @@ class Preset {
   /// when choosing one. Empty if the preset has none.
   final String description;
 
+  /// Place in the routine picker (preset "order"), lowest first. Presets
+  /// without one come after those with, by file name.
+  final int? order;
+
   const Preset(this.id, this.name, this.bpm, this.countInBeats, this.steps,
-      {this.music, this.tempo = 1.0, this.beatsPerBar = 4, this.description = ''});
+      {this.music, this.tempo = 1.0, this.beatsPerBar = 4, this.description = '', this.order});
+
+  /// [presets] in picker order: by [order], then those without one as given.
+  static List<Preset> inOrder(Iterable<Preset> presets) {
+    final list = presets.toList();
+    final at = {for (var i = 0; i < list.length; i++) list[i]: i};
+    return list
+      ..sort((a, b) {
+        final c = (a.order ?? 1 << 30).compareTo(b.order ?? 1 << 30);
+        return c != 0 ? c : at[a]!.compareTo(at[b]!);
+      });
+  }
 
   /// Same routine at a scaled tempo (Practice mode slow-down). The bpm is
   /// rounded to 0.1, the resolution the node keeps (bpm_x10 on the wire), and
@@ -56,7 +80,7 @@ class Preset {
     final baseBpm = bpm / tempo;
     final newBpm = (bpm * factor * 10).round() / 10;
     return Preset(id, name, newBpm, countInBeats, steps,
-        music: music, tempo: newBpm / baseBpm, beatsPerBar: beatsPerBar, description: description);
+        music: music, tempo: newBpm / baseBpm, beatsPerBar: beatsPerBar, description: description, order: order);
   }
 
   static Future<Preset> loadAsset(String path) async =>
@@ -97,7 +121,10 @@ class Preset {
     }
     return Preset(
         j['id'] as int, j['name'] as String, (j['bpm'] as num).toDouble(), j['count_in_beats'] as int? ?? 4, steps,
-        music: j['music'] as String?, beatsPerBar: bpb, description: (j['description'] as String? ?? '').trim());
+        music: j['music'] as String?,
+        beatsPerBar: bpb,
+        description: (j['description'] as String? ?? '').trim(),
+        order: (j['order'] as num?)?.toInt());
   }
 
   double get beatMs => 60000 / bpm;

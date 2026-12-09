@@ -1,7 +1,8 @@
 {
   "id": 9,
   "name": "Grapevine 2",
-  "description": "Grapevines right and left, then step-touches forward and back and side to side.",
+  "description": "An enhanced version of the Grapevine, with forward and back inserted between each grapevine.",
+  "order": 7,
   "bpm": 110,
   "count_in_beats": 4,
   "loop": true,

@@ -6,7 +6,8 @@ step chart and to build the per-node schedule (see `docs/ble-protocol.md`).
 ```json
 {
   "id": 3,
-  "name": "Basic forward and back",
+  "name": "Forward and Back",
+  "order": 3,
   "bpm": 96,
   "count_in_beats": 4,
   "loop": true,
@@ -21,8 +22,9 @@ step chart and to build the per-node schedule (see `docs/ble-protocol.md`).
 
 | field | meaning |
 | --- | --- |
-| `id` | u16, unique across presets; goes on the wire |
-| `description` | optional: a sentence or two on what the routine is, shown under its name when choosing a routine |
+| `id` | u16, unique across presets; goes on the wire and into every recording (`session.json`). When a routine's steps change, give it a new id and move the old file to `presets/retired/` (the app does not bundle that folder; `ml/label.py` still reads it), so recordings of the old steps are labelled against the old steps. The Electric Slide is id 11 (16-count walls); in `retired/` are id 7 (18-count walls, a scuff after each turn) and id 10 (17-count walls, a left and a right tap before the turn) |
+| `description` | optional: a sentence or two on what the routine is, shown under its name when choosing a routine (up to three lines on the card) |
+| `order` | optional: place in the routine picker, lowest first; routines without one come last, by file name |
 | `bpm` | default tempo; the app may scale it (Practice mode) |
 | `beats_per_bar` | optional time signature: 3 for 3/4 (a waltz box step), default 4; sets bar lines, the music's bars (a waltz in 3/4), bar numbers and practice rewinds |
 | `count_in_beats` | beats of click before beat 1 |
@@ -32,7 +34,7 @@ step chart and to build the per-node schedule (see `docs/ble-protocol.md`).
 | `steps[].foot` | `L` or `R` |
 | `steps[].class` | one of the step classes below |
 | `steps[].weight` | optional, default true: `false` for a touch, where the foot lands but the weight stays on the other foot (the close on 4 in a grapevine). A touch barely registers as a landing, so the node scores it if it feels it but never counts it as missed |
-| `steps[].turn` | optional, degrees the dancer turns during this step, negative = left (the Electric Slide's `-90`, a quarter turn left, and later `90` back to the front, so the dancer never faces away from the tablet). Step classes are relative to the feet (the node removes the heading on every sample), so they mean the same after a turn. On the turn itself they do not: the foot's frame turns with it mid-swing (a forward step turning left reads as `side_in`). So the node judges a step on which a foot turns to a new heading as a turn instead, `turn_out` (away from the other foot: left with the left foot) or `turn_in`, from how far the foot rotates in the swing (over 53°; straight steps stay under 45°). That is the step with `turn` and the other foot's next step, which turns to catch up (the Electric Slide's 17 and 18). The chart still shows the class written here. A routine with turns may travel each loop (both feet the same way); its turns over all repeats must add up to whole circles |
+| `steps[].turn` | optional, degrees the dancer turns during this step, negative = left (the Electric Slide's `-90`, a quarter turn left, and later `90` back to the front, so the dancer never faces away from the tablet). Step classes are relative to the feet (the node removes the heading on every sample), so they mean the same after a turn. On the turn itself they do not: the foot's frame turns with it mid-swing (a forward step turning left reads as `side_in`). So the node judges a step on which a foot turns to a new heading as a turn instead, `turn_out` (away from the other foot: left with the left foot) or `turn_in`, from how far the foot rotates in the swing (over 53°; straight steps stay under 45°). That is the step with `turn` and the other foot's next step, which turns to catch up (the Electric Slide's 16 and 17: the left foot steps forward into the turn, and the right foot comes round on the next grapevine's first side step, so each wall is 16 counts and the loop 32). The chart still shows the class written here. A routine with turns may travel each loop (both feet the same way); its turns over all repeats must add up to whole circles |
 | `music` | optional: file name under `app/assets/music/`; without it the app makes a backing track at the routine's tempo (`app/lib/audio/song_synth.dart`: sticks for the count-in, then a groove with a sharp hit on every beat; its style follows the id, a waltz in 3/4). The song select previews the same music |
 
 ## Step classes
@@ -73,5 +75,10 @@ repeat. Sideways only the direction is checked, because step sizes differ: in a
 grapevine a cross plus a close undoes two side steps. A routine that turns (`steps[].turn`)
 may travel each loop instead, as long as both feet travel the same way (they
 do not drift apart) and the turns over all repeats add up to whole circles.
+When the turns cancel within a loop (the Electric Slide: left, then back to the
+front), travel is added up along the floor instead of along the feet: one
+wall's sideways is the other wall's forward. The floor map
+(`app/lib/chart/floor_plan.dart`) draws a foot that comes round after a turn as
+squaring up beside the foot that turned, then stepping from there.
 
 Beat `b` happens at `t0 + (b − 1) × 60000 / bpm` ms.

@@ -71,7 +71,8 @@ class StepChartController extends ChangeNotifier {
       final i = order[k];
       final s = steps[i];
       if (s.stepClass == StepClass.none || verdicts[i] != null) continue;
-      final what = s.weight ? stepLabel(s.stepClass, s.foot) : 'touch, ${stepLabel(s.stepClass, s.foot)}';
+      final turning = switch (s.turnsLeft) { true => ', turning left', false => ', turning right', null => '' };
+      final what = (s.weight ? stepLabel(s.stepClass, s.foot) : 'touch, ${stepLabel(s.stepClass, s.foot)}') + turning;
       next = 'Next: ${footName(s.foot).toLowerCase()} foot $what, bar ${barOf(s.beat, preset.beatsPerBar)}';
       break;
     }
@@ -312,13 +313,28 @@ class _StepChartPainter extends CustomPainter {
         }
       }
       final ink = hollow ? fill : onColor(fill);
-      final icon = stepIcon(s.stepClass, s.foot);
+      // A turn: the curved arrow the way the dancer turns (it starts forward,
+      // as the step does), a ring round the step going that way, and a
+      // caption, so it reads from across the room as a turn, not a step.
+      final turnLeft = s.turnsLeft;
+      final icon = turnLeft == null ? stepIcon(s.stepClass, s.foot) : turnIcon(left: turnLeft);
       if (icon != null) _icon(canvas, icon, Offset(cx, cy), rr * 1.25, ink);
+      final ringR = rr + 8 + 4 * focus;
+      if (turnLeft != null) {
+        paintTurnRing(canvas, Offset(cx, cy), ringR, left: turnLeft, color: fill, width: (rr * 0.14).clamp(3.0, 6.0));
+      }
+      TextPainter caption(String text) => _text(text, min(scaler.scale((r * 0.42).clamp(12.0, 22.0)), laneW * 0.12),
+          hollow ? fill : scheme.onSurface, AppType.heavy,
+          letterSpacing: 1);
+      // "turn left" above the step: steps scroll down, so the land line only
+      // reaches it after the step has landed. "touch" below, as always.
+      if (turnLabel(s) case final turn?) {
+        final cap = caption(turn);
+        cap.paint(canvas, Offset(cx - cap.width / 2, cy - ringR - 6 - cap.height));
+      }
       if (touch) {
-        final cap = _text('touch', min(scaler.scale((r * 0.42).clamp(12.0, 22.0)), laneW * 0.12),
-            hollow ? fill : scheme.onSurface, AppType.heavy,
-            letterSpacing: 1);
-        cap.paint(canvas, Offset(cx - cap.width / 2, cy + rr + 2 + 9 * focus));
+        final cap = caption('touch');
+        cap.paint(canvas, Offset(cx - cap.width / 2, cy + (turnLeft != null ? ringR + 6 : rr + 2 + 9 * focus)));
       }
     }
     canvas.restore();

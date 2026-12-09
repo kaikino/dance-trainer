@@ -8,6 +8,7 @@ import '../store/history.dart';
 import '../store/session_store.dart';
 import '../store/training_session.dart';
 import '../ui/style.dart';
+import 'connect_screen.dart';
 import 'dance_screen.dart';
 import 'preset_screen.dart';
 import 'recording_screen.dart';
@@ -30,6 +31,7 @@ class SummaryScreen extends StatefulWidget {
     required this.dancer,
     required this.recorder,
     required this.score,
+    this.review = false,
   });
 
   final NodeManager manager;
@@ -38,6 +40,11 @@ class SummaryScreen extends StatefulWidget {
   final String dancer;
   final SessionRecorder recorder;
   final SessionScore score;
+
+  /// A past session opened from History ([SessionRecorder.reopen] and
+  /// [SessionScore.restore]): Done goes back there, and the run is compared
+  /// with the full run before it, as it was at the time.
+  final bool review;
 
   @override
   State<SummaryScreen> createState() => _SummaryScreenState();
@@ -160,8 +167,14 @@ class _SummaryScreenState extends State<SummaryScreen> {
 
   /// After a recording, back to the routine screen (the training session goes
   /// on); otherwise home.
-  void _done() =>
-      Navigator.popUntil(context, (r) => r.isFirst || (_autoSave && r.settings.name == PresetScreen.routeName));
+  void _done() => widget.review
+      ? Navigator.pop(context)
+      : Navigator.popUntil(
+          context,
+          (r) =>
+              r.isFirst ||
+              r.settings.name == ConnectScreen.routeName ||
+              (_autoSave && r.settings.name == PresetScreen.routeName));
 
   Future<void> _export() => shareFiles(context, recorder.files, subject: 'Dance Trainer session ${recorder.sessionId}');
 
@@ -170,7 +183,7 @@ class _SummaryScreenState extends State<SummaryScreen> {
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Session summary'),
+        title: Text(widget.review ? 'Past session' : 'Session summary'),
         actions: [
           IconButton(
             onPressed: _discarded ? null : _viewData,
@@ -184,7 +197,8 @@ class _SummaryScreenState extends State<SummaryScreen> {
       bottomNavigationBar: BottomActions(
         maxWidth: 1100,
         children: [
-          FilledButton(onPressed: () => _dance(context, kind), child: const Text('Try again')),
+          FilledButton(
+              onPressed: () => _dance(context, kind), child: Text(widget.review ? 'Dance it again' : 'Try again')),
           if (_autoSave)
             // Kept by default; thrown away only on purpose.
             OutlinedButton(

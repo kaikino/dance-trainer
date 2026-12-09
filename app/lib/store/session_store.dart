@@ -9,6 +9,7 @@ import '../ble/node_client.dart';
 import '../ble/protocol.dart';
 import '../models/preset.dart';
 import 'app_dirs.dart';
+import 'profiles.dart';
 
 /// One recorded step, as written to events.csv (docs/data-format.md).
 class RecordedEvent {
@@ -31,12 +32,45 @@ class SessionRecorder {
     required this.dancer,
     required this.mode,
     required this.nodes,
-  });
+    String? profileId,
+  }) : profileId = profileId ?? Profiles.current.value?.id;
+
+  /// A session recorded earlier, opened again from its folder for its
+  /// summary (History). Nothing is recorded: [end] and [discard] do nothing,
+  /// while [files], [saveToDevice] and [deleteRun] work on the folder.
+  factory SessionRecorder.reopen({
+    required Directory dir,
+    required Map<String, dynamic> session,
+    required Preset preset,
+    required Mode mode,
+    required NodeManager nodes,
+  }) {
+    final r = SessionRecorder(
+      preset: preset,
+      dancer: session['dancer'] as String? ?? '',
+      mode: mode,
+      nodes: nodes,
+      profileId: session['profile_id'] as String?,
+    )
+      ..sessionId = session['session_id'] as String? ?? dir.uri.pathSegments.where((s) => s.isNotEmpty).last
+      ..dir = dir
+      .._ended = true;
+    for (final g in (session['segments'] as List?) ?? const []) {
+      if (g is! Map) continue;
+      r.addSegment((g['t0_app_ms'] as num?)?.toInt() ?? 0,
+          fromBeat: (g['from_beat'] as num?)?.toDouble() ?? 1, bpm: (g['bpm'] as num?)?.toDouble());
+    }
+    return r;
+  }
 
   final Preset preset;
   final String dancer;
   final Mode mode;
   final NodeManager nodes;
+
+  /// The profile dancing ([Profiles.current] when recording began), written
+  /// to session.json so History can tell whose session it is.
+  final String? profileId;
 
   late final String sessionId;
   late final Directory dir;
@@ -88,7 +122,7 @@ class SessionRecorder {
     final now = DateTime.now();
     String two(int v) => v.toString().padLeft(2, '0');
     sessionId =
-        '${now.year}${two(now.month)}${two(now.day)}-${two(now.hour)}${two(now.minute)}${two(now.second)}-$dancer';
+        '${now.year}${two(now.month)}${two(now.day)}-${two(now.hour)}${two(now.minute)}${two(now.second)}-${safeName(dancer)}';
     final docs = await AppDirs.private();
     dir = Directory('${docs.path}/sessions/$sessionId');
     await dir.create(recursive: true);
@@ -212,6 +246,7 @@ class SessionRecorder {
     final meta = {
       'session_id': sessionId,
       'dancer': dancer,
+      if (profileId != null) 'profile_id': profileId,
       'preset_id': preset.id,
       'preset_name': preset.name,
       'bpm': preset.bpm,
@@ -281,6 +316,13 @@ class SessionRecorder {
       if (d != null && await d.exists()) await d.delete(recursive: true);
     }
     savedTo = null;
+  }
+
+  /// [name] as a folder-name part: a profile name may have spaces or
+  /// punctuation, a folder name should not.
+  static String safeName(String name) {
+    final t = name.trim().replaceAll(RegExp(r'[^A-Za-z0-9_-]+'), '_');
+    return t.isEmpty ? 'dancer' : t;
   }
 
   /// Where kept runs go, outside the app's own data (see [AppDirs.shared]).

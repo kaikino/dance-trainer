@@ -101,7 +101,7 @@ void main() {
 
       await settle();
       expect(find.byType(PageView), findsOneWidget);
-      expect(find.text('Basic forward and back'), findsOneWidget, reason: 'the first routine starts in the middle');
+      expect(find.text('Box Step'), findsOneWidget, reason: 'the first routine starts in the middle');
       List<String> previews() => docs.root
           .listSync()
           .whereType<File>()
@@ -113,13 +113,13 @@ void main() {
 
       await t.fling(find.byType(PageView), const Offset(-400, 0), 1500);
       await settle();
-      expect(AppSettings.lastPresetId, 5, reason: 'the swiped-to routine (Box step) is selected');
+      expect(AppSettings.lastPresetId, 2, reason: 'the swiped-to routine (Grapevine) is selected');
       expect(previews().length, before + 1, reason: 'its own music was made for the preview');
 
       // Tapping the routine to the left goes back to it.
-      await t.tap(find.text('Basic forward and back'));
+      await t.tap(find.text('Box Step'));
       await settle();
-      expect(AppSettings.lastPresetId, 3);
+      expect(AppSettings.lastPresetId, 5);
 
       await t.pumpWidget(const SizedBox());
       await t.pump(const Duration(seconds: 30));

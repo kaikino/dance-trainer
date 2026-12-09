@@ -1,7 +1,8 @@
 {
   "id": 4,
-  "name": "Side to side",
-  "description": "Step out to the side, close, step in place. Then the same the other way.",
+  "name": "Side to Side",
+  "description": "A simple dance with side to side steps, and taps between.",
+  "order": 4,
   "bpm": 96,
   "count_in_beats": 4,
   "loop": true,

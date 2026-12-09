@@ -217,7 +217,7 @@ class SongCard extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant)),
-                      // What the routine is, in a sentence or two. Always two
+                      // What the routine is, in a sentence or two. Always three
                       // lines high, so every card's floor map is the same size.
                       if (preset.description.isNotEmpty) ...[
                         const SizedBox(height: Space.xs),
@@ -229,12 +229,12 @@ class SongCard extends StatelessWidget {
                                 maintainSize: true,
                                 maintainAnimation: true,
                                 maintainState: true,
-                                child: Text(' \n ', style: text.bodyMedium?.copyWith(height: 1.3)),
+                                child: Text(' \n \n ', style: text.bodyMedium?.copyWith(height: 1.3)),
                               ),
                             ),
                             Text(
                               preset.description,
-                              maxLines: 2,
+                              maxLines: 3,
                               overflow: TextOverflow.ellipsis,
                               style: text.bodyMedium?.copyWith(color: scheme.onSurface, height: 1.3),
                             ),

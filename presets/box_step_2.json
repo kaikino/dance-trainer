@@ -1,7 +1,8 @@
 {
   "id": 8,
-  "name": "Box step 2",
-  "description": "A box, a forward and back balance, another box, then a side to side balance.",
+  "name": "Box Step 2",
+  "description": "An enhanced version of the Box Step, with forward and back, and side to side steps inserted between squares.",
+  "order": 6,
   "bpm": 96,
   "beats_per_bar": 3,
   "count_in_beats": 3,

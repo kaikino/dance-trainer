@@ -44,6 +44,53 @@ typedef MistakeGroup = ({
 class SessionScore {
   SessionScore(this.preset);
 
+  /// A finished session's score rebuilt from [toJson]'s output (the
+  /// "results" part of session.json's score block), so a past session's
+  /// summary can be shown again. Entries that do not fit [preset] are skipped.
+  factory SessionScore.restore(Preset preset, Map<String, dynamic> score) {
+    final s = SessionScore(preset);
+    T? at<T>(List<T> values, Object? i) => i is int && i >= 0 && i < values.length ? values[i] : null;
+    for (final r in (score['results'] as List?) ?? const []) {
+      if (r is! List || r.length < 5) continue;
+      final i = r[0];
+      final v = at(Verdict.values, r[1]);
+      final did = at(StepClass.values, r[2]) ?? StepClass.none;
+      if (i is! int || i < 0 || i >= preset.steps.length || v == null) continue;
+      final e = StepEvent(0, 0, did, 0, preset.steps[i].nodeClass, (r[3] as num?)?.toInt() ?? 0, v);
+      s.latest[i] = e;
+      s._counts.update(v, (n) => n + 1, ifAbsent: () => 1);
+      s.shown[i] = v;
+      if (at(Verdict.values, r[4]) case final first?) s.firstTry[i] = first;
+    }
+    s.extras = (score['extras'] as num?)?.toInt() ?? 0;
+    for (final MapEntry(:key, :value) in ((score['rewinds_by_bar'] as Map?) ?? const {}).entries) {
+      final bar = int.tryParse('$key');
+      if (bar != null && value is num) s.rewindsByBar[bar] = value.toInt();
+    }
+    return s;
+  }
+
+  /// Per-step results for session.json, enough for [SessionScore.restore]:
+  /// "results" is one row per scheduled step that got a verdict,
+  /// [step index, verdict, step danced, timing error ms, first-try verdict
+  /// (-1 if none), step expected as the node judges it], with enum indices
+  /// from ble/protocol.dart.
+  Map<String, Object?> toJson() => {
+        'results': [
+          for (final i in latest.keys.toList()..sort())
+            [
+              i,
+              latest[i]!.verdict.index,
+              latest[i]!.stepClass.index,
+              latest[i]!.timingErrMs,
+              firstTry[i]?.index ?? -1,
+              preset.steps[i].nodeClass.index, // as judged: a turn, not the preset's forward
+            ],
+        ],
+        'rewinds_by_bar': {for (final e in rewindsByBar.entries) '${e.key}': e.value},
+        'extras': extras,
+      };
+
   final Preset preset;
 
   /// Latest event per step index into [Preset.steps].

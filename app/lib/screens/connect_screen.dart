@@ -5,19 +5,28 @@ import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 
 import '../ble/node_client.dart';
 import '../ble/protocol.dart';
+import '../store/profiles.dart';
 import '../store/settings.dart';
 import '../ui/style.dart';
 import 'calibrate_screen.dart';
 import 'live_view_screen.dart';
 import 'onboarding_screen.dart';
 import 'preset_screen.dart';
+import 'profile_history_screen.dart';
 import 'recordings_screen.dart';
 import 'sound_sync_dialog.dart';
 
-/// Find both nodes and calibrate them. Entry screen. (Clocks are synced at the start of each session.)
+/// Find both nodes and calibrate them, for the profile picked on the home
+/// screen. (Clocks are synced at the start of each session.)
 class ConnectScreen extends StatefulWidget {
   const ConnectScreen({super.key, required this.manager});
   final NodeManager manager;
+
+  /// Route name, so a session's summary can come back here (not to the
+  /// profile picker under it).
+  static const routeName = '/connect';
+  static MaterialPageRoute<void> route(NodeManager manager) =>
+      MaterialPageRoute(settings: const RouteSettings(name: routeName), builder: (_) => ConnectScreen(manager: manager));
 
   @override
   State<ConnectScreen> createState() => _ConnectScreenState();
@@ -94,6 +103,9 @@ class _ConnectScreenState extends State<ConnectScreen> {
 
   void _openRoutines() => Navigator.push(context, PresetScreen.route(m));
 
+  void _openHistory() => Navigator.push(
+      context, MaterialPageRoute(builder: (_) => ProfileHistoryScreen(manager: m, profile: Profiles.current.value)));
+
   @override
   Widget build(BuildContext context) {
     final connected = m.nodes.where((n) => n.connected).toList();
@@ -153,6 +165,12 @@ class _ConnectScreenState extends State<ConnectScreen> {
                 ),
           for (final b in secondary)
             OutlinedButton(onPressed: b.onPressed, child: Text(b.label, maxLines: 1, overflow: TextOverflow.ellipsis)),
+          // Scores and progress over time; needs no nodes.
+          OutlinedButton.icon(
+            onPressed: _openHistory,
+            icon: const Icon(Icons.insights_rounded),
+            label: const Text('View history', maxLines: 1, overflow: TextOverflow.ellipsis),
+          ),
         ],
       ),
       body: ListView(
@@ -162,6 +180,19 @@ class _ConnectScreenState extends State<ConnectScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (Profiles.current.value case final p?) ...[
+                  Row(
+                    children: [
+                      Icon(Icons.person_rounded, color: theme.colorScheme.onSurfaceVariant),
+                      const SizedBox(width: Space.sm),
+                      Expanded(
+                        child: Text('Dancing as ${p.name}',
+                            style: theme.textTheme.titleMedium, maxLines: 1, overflow: TextOverflow.ellipsis),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: Space.lg),
+                ],
                 if (connected.isEmpty) ...[
                   Text(
                     m.fake ? 'Simulated ankles: Scan connects two.' : 'Switch both ankle nodes on, then scan.',
