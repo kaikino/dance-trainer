@@ -53,8 +53,16 @@ LAG_MIN_STRIKES = 6
 PRESETS = Path(__file__).resolve().parent.parent / "presets"
 
 
+def preset_files() -> list[Path]:
+    """Every routine a recording may have been made with: the app's presets,
+    then presets/retired/ (earlier versions of a routine whose steps changed;
+    they keep their id, the new version gets a new one, so recordings of the
+    old steps are still labelled against them)."""
+    return [*sorted(PRESETS.glob("*.json")), *sorted(PRESETS.glob("retired/*.json"))]
+
+
 def load_preset(preset_id: int) -> dict:
-    for p in PRESETS.glob("*.json"):
+    for p in preset_files():
         j = json.loads(p.read_text())
         if j["id"] == preset_id:
             return j
@@ -67,7 +75,8 @@ def expand(preset: dict) -> list[tuple[float, str, int]]:
     to a new heading is a turn (turn_out away from the other foot, turn_in
     towards it) whatever its class in the preset. The dancer turns on the step
     with "turn"; each foot turns with its next step after that (the Electric
-    Slide's count 17 for the left foot, the scuff on 18 for the right)."""
+    Slide's count 16 for the left foot, the side step on 17 for the right; in
+    its first version, presets/retired/, count 17 and a scuff on 18)."""
     steps = sorted(preset["steps"], key=lambda s: s["beat"])
     span = preset.get("length_beats") or max(s["beat"] for s in steps)
     reps = preset.get("repeats", 1) if preset.get("loop") else 1

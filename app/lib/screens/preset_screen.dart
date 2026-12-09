@@ -8,6 +8,7 @@ import '../models/session_kind.dart';
 import '../store/training_session.dart';
 import 'recordings_screen.dart';
 import '../store/history.dart';
+import '../store/profiles.dart';
 import '../store/settings.dart';
 import '../ui/route_observer.dart';
 import '../ui/song_carousel.dart';
@@ -39,7 +40,8 @@ class _PresetScreenState extends State<PresetScreen> with WidgetsBindingObserver
   /// Performance, or recording for training (capture). Practice is no longer
   /// offered; a saved choice of it comes back as Performance.
   SessionKind _kind = AppSettings.lastKind == SessionKind.capture.name ? SessionKind.capture : SessionKind.performance;
-  final _dancer = TextEditingController(text: 'dancer');
+  /// The dancer's name on recordings: the profile dancing, if any.
+  final _dancer = TextEditingController(text: Profiles.current.value?.name ?? 'dancer');
 
   /// Past sessions, for the best score on each card.
   Map<int, int> _sessions = const {};
@@ -167,7 +169,8 @@ class _PresetScreenState extends State<PresetScreen> with WidgetsBindingObserver
     final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
     final paths = manifest.listAssets().where((p) => p.startsWith('assets/presets/') && p.endsWith('.json')).toList()
       ..sort();
-    final presets = [for (final p in paths) await Preset.loadAsset(p)];
+    // Files sorted by name, then put in each routine's "order".
+    final presets = Preset.inOrder([for (final p in paths) await Preset.loadAsset(p)]);
     if (!mounted) return;
     setState(() {
       _presets = presets;
@@ -229,7 +232,7 @@ class _PresetScreenState extends State<PresetScreen> with WidgetsBindingObserver
     final index = presets == null || _selected == null ? 0 : presets.indexOf(_selected!);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Choose a routine'),
+        title: const Text('Choose a Routine'),
         actions: [
           IconButton(
             onPressed: () {

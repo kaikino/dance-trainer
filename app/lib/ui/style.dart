@@ -59,6 +59,50 @@ String stepHelp(StepClass c) => switch (c) {
 /// "Left" or "Right"; lower-case it in the middle of a sentence.
 String footName(Role r) => r == Role.left ? 'Left' : 'Right';
 
+/// "turn left" or "turn right" for a step on which the dancer turns
+/// ([PresetStep.turnsLeft]), else null.
+String? turnLabel(PresetStep s) => switch (s.turnsLeft) {
+      true => 'turn left',
+      false => 'turn right',
+      null => null,
+    };
+
+/// The curved arrow for a turn, the way the dancer turns.
+IconData turnIcon({required bool left}) => left ? Icons.turn_left_rounded : Icons.turn_right_rounded;
+
+/// The ring that marks a turning step on the chart and in the legend: most
+/// of a circle round the step at [radius], with an arrowhead, going the way
+/// the dancer turns as seen from above (left = anticlockwise).
+void paintTurnRing(Canvas canvas, Offset centre, double radius, {required bool left, required Color color, double width = 4}) {
+  const start = -pi / 2, sweep = 1.4 * pi; // from 12 o'clock, leaving a gap before it
+  final dir = left ? -1.0 : 1.0; // canvas angles run clockwise
+  canvas.drawArc(
+    Rect.fromCircle(center: centre, radius: radius),
+    start,
+    dir * sweep,
+    false,
+    Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = width
+      ..strokeCap = StrokeCap.round,
+  );
+  // The arrowhead at the end, pointing along the ring.
+  final end = start + dir * sweep;
+  final tip = centre + Offset(cos(end), sin(end)) * radius;
+  final along = Offset(-sin(end), cos(end)) * dir; // direction of travel
+  final across = Offset(cos(end), sin(end));
+  final head = width * 2.4;
+  canvas.drawPath(
+    Path()
+      ..moveTo(tip.dx + along.dx * head, tip.dy + along.dy * head)
+      ..lineTo(tip.dx + across.dx * head * 0.8, tip.dy + across.dy * head * 0.8)
+      ..lineTo(tip.dx - across.dx * head * 0.8, tip.dy - across.dy * head * 0.8)
+      ..close(),
+    Paint()..color = color,
+  );
+}
+
 /// Where a node's calibration stands, from its Status. One rule everywhere:
 /// no status yet, or old firmware that does not report it, is [unknown] and
 /// is not treated as needing calibration.

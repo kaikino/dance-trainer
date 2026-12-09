@@ -261,8 +261,9 @@ class DanceSession extends ChangeNotifier {
     }
     if (called.isEmpty) return;
     for (final s in called) {
-      // A touch is called as one: the foot taps down and moves again next.
-      chart.cue(s.foot, s.weight ? stepLabel(s.stepClass, s.foot) : 'touch');
+      // A turn is called as the turn; a touch as one: the foot taps down and
+      // moves again next.
+      chart.cue(s.foot, turnLabel(s) ?? (s.weight ? stepLabel(s.stepClass, s.foot) : 'touch'));
     }
     callout = called;
     _changed();

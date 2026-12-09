@@ -1,7 +1,8 @@
 {
   "id": 5,
-  "name": "Box step",
-  "description": "A waltz in 3/4: forward, side, close, back, side, close. Traces a square.",
+  "name": "Box Step",
+  "description": "A waltz with steps framing a square.",
+  "order": 1,
   "bpm": 96,
   "beats_per_bar": 3,
   "count_in_beats": 3,

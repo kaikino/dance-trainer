@@ -1,7 +1,8 @@
 {
   "id": 2,
   "name": "Grapevine",
-  "description": "Travel sideways: step, cross behind, step, touch. Right, then left.",
+  "description": "Side-to-side dance with simple cross-overs of the legs.",
+  "order": 2,
   "bpm": 110,
   "count_in_beats": 4,
   "loop": true,

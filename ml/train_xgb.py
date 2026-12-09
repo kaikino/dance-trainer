@@ -42,7 +42,7 @@ def routine_mask(session_id: str) -> int:
     """Bit per class used by the session's routine (preset), 0 if unknown."""
     for meta in DATA.rglob(f"{session_id}/session.json"):
         pid = json.loads(meta.read_text())["preset_id"]
-        for p in PRESETS.glob("*.json"):
+        for p in label.preset_files():   # retired versions too: old recordings keep their routine
             j = json.loads(p.read_text())
             if j["id"] == pid:
                 mask = 0

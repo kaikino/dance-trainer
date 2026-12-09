@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'ble/node_client.dart';
-import 'screens/connect_screen.dart';
+import 'screens/profiles_screen.dart';
 import 'store/settings.dart';
 import 'ui/route_observer.dart';
 import 'ui/tokens.dart';
@@ -43,7 +43,8 @@ class DanceTrainerApp extends StatelessWidget {
           child: SafeArea(top: false, child: child!),
         );
       },
-      home: home ?? ConnectScreen(manager: manager),
+      // Home: pick who is dancing, then connect (screens/connect_screen.dart).
+      home: home ?? ProfilesScreen(manager: manager),
     );
   }
 

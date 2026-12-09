@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:dance_trainer/ble/node_client.dart';
@@ -11,6 +12,10 @@ import 'package:dance_trainer/screens/history_screen.dart';
 import 'package:dance_trainer/screens/live_view_screen.dart';
 import 'package:dance_trainer/screens/onboarding_screen.dart';
 import 'package:dance_trainer/screens/preset_screen.dart';
+import 'package:dance_trainer/screens/profile_history_screen.dart';
+import 'package:dance_trainer/screens/profiles_screen.dart';
+import 'package:dance_trainer/store/history.dart';
+import 'package:dance_trainer/store/profiles.dart';
 import 'package:dance_trainer/screens/recording_screen.dart';
 import 'package:dance_trainer/screens/recordings_screen.dart';
 import 'package:dance_trainer/screens/summary_screen.dart';
@@ -101,6 +106,78 @@ void main() {
       testWidgets('$label: home, both nodes connected', (t) async {
         await t.runAsync(m.scanAndConnect);
         await show(t, ConnectScreen(manager: m));
+        await done(t);
+      });
+
+      testWidgets('$label: profiles (home)', (t) async {
+        await t.runAsync(() async {
+          for (final n in ['Zoe', 'Sam', 'Alexandria-Rose Montgomery', 'Li']) {
+            if ((await Profiles.load()).every((p) => p.name != n)) await Profiles.add(n);
+          }
+        });
+        await show(t, ProfilesScreen(manager: m));
+        expect(find.text('New profile'), findsOneWidget);
+        await done(t);
+      });
+
+      testWidgets('$label: connect, as a profile, with View history', (t) async {
+        Profiles.current.value = Profile(id: 'p1', name: 'Alexandria-Rose Montgomery', created: DateTime(2026));
+        addTearDown(() => Profiles.current.value = null);
+        await t.runAsync(m.scanAndConnect);
+        await show(t, ConnectScreen(manager: m));
+        expect(find.text('View history'), findsOneWidget);
+        await done(t);
+      });
+
+      testWidgets('$label: profile history, a dance opened', (t) async {
+        final zoe = Profile(id: 'layout-zoe', name: 'Zoe', created: DateTime(2026));
+        await t.runAsync(() async {
+          // Three sessions of the box step, getting better.
+          for (var k = 0; k < 3; k++) {
+            final s = SessionScore(box);
+            for (var i = 0; i < box.steps.length; i++) {
+              final st = box.steps[i];
+              final v = (i + k) % 4 == 0 ? Verdict.wrongStep : Verdict.correct;
+              s.add(st.foot, StepEvent(i, 0, st.stepClass, 200, st.stepClass, 20, v), st.beat);
+            }
+            final id = 'layout-$k';
+            // The app's own folder on iOS, as these screens run (store/app_dirs.dart).
+            final dir = Directory('${docs.supportPath}/sessions/$id')..createSync(recursive: true);
+            final score = HistoryEntry.summarize(s, kind: SessionKind.performance, complete: true, bpms: [box.bpm]);
+            score['ended_at_ms'] = DateTime(2026, 11, 1 + k).millisecondsSinceEpoch;
+            await File('${dir.path}/session.json').writeAsString(jsonEncode({
+              'session_id': id,
+              'dancer': 'Zoe',
+              'profile_id': zoe.id,
+              'preset_id': box.id,
+              'preset_name': box.name,
+              'segments': [
+                {'from_beat': 1, 't0_app_ms': 0, 'bpm': box.bpm},
+              ],
+              'score': score,
+            }));
+          }
+        });
+        await show(t, ProfileHistoryScreen(manager: m, profile: zoe), settleMs: 1500);
+        for (var k = 0; k < 100 && find.text(box.name).evaluate().isEmpty; k++) {
+          await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+          await t.pump(const Duration(milliseconds: 50));
+        }
+        await t.tap(find.text(box.name).first);
+        await t.pump(const Duration(milliseconds: 400));
+        expect(find.text('SCORE OVER TIME'), findsOneWidget);
+        await t.ensureVisible(find.text('Recent'));
+        await t.pump(const Duration(milliseconds: 300));
+        await t.tap(find.text('Recent'));
+        await t.pump(const Duration(milliseconds: 300));
+        expect(find.text('Recent Average'), findsOneWidget);
+        // The dance's sessions, folded inside it, opened too.
+        await t.ensureVisible(find.text('Sessions'));
+        await t.pump(const Duration(milliseconds: 300));
+        await t.tap(find.text('Sessions'));
+        await t.pump(const Duration(milliseconds: 400));
+        await t.drag(find.byType(ListView), const Offset(0, -800));
+        await t.pump(const Duration(milliseconds: 300));
         await done(t);
       });
 

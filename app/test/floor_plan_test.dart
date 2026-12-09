@@ -15,31 +15,50 @@ void main() {
 
   for (final f in files) {
     final name = f.uri.pathSegments.last;
-    test('$name: each foot is back where it started after one loop', () {
+    test('$name: no drift: each loop, every step lands where it did the loop before', () {
       final plan = FloorPlan(load(name));
-      final end = plan.loopBeats + 1 - FloorPlan.liftBeats - 0.05; // landed, before the next loop's first swing
-      for (final foot in Role.values) {
-        final d = (plan.foot(foot, end).pos - plan.start[foot]!).distance;
-        expect(d, lessThan(1e-9), reason: '$foot off by $d m');
+      final loop = plan.loopBeats;
+      // A routine without turns also ends each loop with both feet where they
+      // started. (One that turns may be mid-turn there: the Electric Slide's
+      // right foot comes round on the next loop's first step.)
+      if (plan.moves.every((m) => m.headTo == 0)) {
+        final end = loop + 1 - FloorPlan.liftBeats - 0.05; // landed, before the next loop's first swing
+        for (final foot in Role.values) {
+          final d = (plan.foot(foot, end).pos - plan.start[foot]!).distance;
+          expect(d, lessThan(1e-9), reason: '$foot off by $d m');
+        }
+      }
+      final later = plan.moves.where((m) => m.beat > loop).toList();
+      expect(later, isNotEmpty, reason: 'the routine has a second loop to compare');
+      for (final m in later) {
+        final before = plan.moves.firstWhere((f) => f.foot == m.foot && (f.beat - (m.beat - loop)).abs() < 1e-6);
+        final d = (m.to - before.to).distance;
+        expect(d, lessThan(1e-9), reason: 'beat ${m.beat}: ${m.foot} lands $d m from where it did on ${before.beat}');
       }
     });
   }
 
   test('electric slide: a quarter turn left, then back right to the front; never facing away', () {
     final plan = FloorPlan(load('electric_slide.json'));
-    expect(plan.loopBeats, 36);                       // 2 walls x 18 counts: left, then front again
+    expect(plan.loopBeats, 32);                       // 2 walls x 16 counts: left, then front again
     for (final m in plan.moves) {
       expect(m.headTo.abs(), lessThanOrEqualTo(pi / 2 + 1e-9), reason: 'beat ${m.beat}');
     }
-    expect(plan.foot(Role.left, 36.1).heading, closeTo(0, 1e-9));
-    const after = 18.1;                               // the scuff on 18 landed, before the next wall's first lift
+    expect(plan.foot(Role.left, 32.1).heading, closeTo(0, 1e-9));
+    // The turn goes straight into the next grapevine: its first side step, on
+    // 17, is the right foot coming round.
+    const after = 17.1;                               // 17 landed, before the cross behind lifts
     final l = plan.foot(Role.left, after), r = plan.foot(Role.right, after);
     expect(l.heading, closeTo(pi / 2, 1e-9));         // facing the left wall
     expect(r.heading, closeTo(pi / 2, 1e-9));
-    // Side by side across the new facing: right foot on the dancer's right (towards the old front).
+    // Level across the new facing: the right foot a side step out on the dancer's right (towards the old front).
     final across = FloorPlan.rotate(r.pos - l.pos, -pi / 2);
-    expect(across.dx, closeTo(FloorPlan.gap, 1e-9));
+    expect(across.dx, closeTo(FloorPlan.gap + FloorPlan.side, 1e-9));
     expect(across.dy, closeTo(0, 1e-9));
+    // Back at the front, the second time through starts on the same spot as the first.
+    final again = plan.moves.firstWhere((m) => m.beat == 33.0), first = plan.moves.firstWhere((m) => m.beat == 1.0);
+    expect((again.to - first.to).distance, lessThan(1e-9));
+    expect(again.headTo, closeTo(0, 1e-9));
   });
 
     test('box step: a 6-beat loop, the right foot lands forward and out on 2', () {

@@ -24,10 +24,16 @@ class FloorPlan {
       final from = pos[s.foot]!;
       final fromB = rotate(from, -facing);
       final otherB = rotate(pos[_other(s.foot)]!, -facing);
+      // A foot that has yet to turn to the way the dancer now faces comes round
+      // on this step: it squares up beside the foot that turned and steps from
+      // there (the Electric Slide's 17: the right foot swings round the left,
+      // which turned on 16, straight into the grapevine's first side step).
+      final catchingUp = (heading[s.foot]! - facing).abs() > 1e-9;
+      final baseB = catchingUp ? besideOther(s.foot, otherB) : fromB;
       // A touch (no weight) lands beside the other foot, whichever way it came
-      // from: the close in a grapevine, the touches and the scuff in an Electric
-      // Slide, which after a turn closes up beside the foot that turned.
-      final toB = s.weight ? landing(s.stepClass, s.foot, fromB, otherB) : besideOther(s.foot, otherB);
+      // from: the close in a grapevine, the touch after the Electric Slide's
+      // walk back.
+      final toB = s.weight ? landing(s.stepClass, s.foot, baseB, otherB) : besideOther(s.foot, otherB);
       final to = rotate(toB, facing);
       final turned = facing - s.turnDeg * pi / 180;   // "turn" < 0 = left = anticlockwise
       // The swing ends on the beat (the landing is the beat); it starts
@@ -161,22 +167,26 @@ class FloorPlan {
       moves.where((m) => m.beat <= beat && beat - m.beat < within);
 
   /// Beats in one repetition of the pattern: the shortest whole number of bars
-  /// after which the steps repeat. The whole routine if it never does.
+  /// after which the steps repeat, else the shortest whole number of beats (a
+  /// loop that is not whole bars, such as two 17-count walls in 4/4). The
+  /// whole routine if it never repeats.
   double get loopBeats {
     final steps = [for (final i in preset.beatOrder) preset.steps[i]];
     final bpb = preset.beatsPerBar.toDouble();
-    for (var len = bpb; len < preset.lastBeat; len += bpb) {
-      final first = steps.where((s) => s.beat < len + 1).toList();
-      if (first.isEmpty || first.length >= steps.length) continue;
-      // With turns the floor pattern repeats only once they add up to whole circles.
-      if (first.fold<int>(0, (t, s) => t + s.turnDeg) % 360 != 0) continue;
-      var same = true;
-      for (var k = 0; k < first.length && k + first.length < steps.length && same; k++) {
-        final a = steps[k], b = steps[k + first.length];
-        same = (b.beat - a.beat - len).abs() < 1e-6 && a.foot == b.foot && a.stepClass == b.stepClass &&
-            a.turnDeg == b.turnDeg;
+    for (final unit in [bpb, 1.0]) {
+      for (var len = unit; len < preset.lastBeat; len += unit) {
+        final first = steps.where((s) => s.beat < len + 1).toList();
+        if (first.isEmpty || first.length >= steps.length) continue;
+        // With turns the floor pattern repeats only once they add up to whole circles.
+        if (first.fold<int>(0, (t, s) => t + s.turnDeg) % 360 != 0) continue;
+        var same = true;
+        for (var k = 0; k < first.length && k + first.length < steps.length && same; k++) {
+          final a = steps[k], b = steps[k + first.length];
+          same = (b.beat - a.beat - len).abs() < 1e-6 && a.foot == b.foot && a.stepClass == b.stepClass &&
+              a.turnDeg == b.turnDeg;
+        }
+        if (same) return len;
       }
-      if (same) return len;
     }
     return (preset.lastBeat / bpb).ceil() * bpb;
   }
