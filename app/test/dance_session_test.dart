@@ -78,6 +78,9 @@ void main() {
     await s.begin();
     expect(s.phase, SessionPhase.running);
     expect(m.nodes.every((n) => n.status!.mode == Mode.dance), isTrue);
+    expect(judgeWindowMs, 150);
+    expect(m.nodes.every((n) => (n as FakeNodeClient).windowMs == judgeWindowMs), isTrue,
+        reason: 'each node is told the timing window, whatever its firmware default');
     await _run(s, () => recorded != null);
     expect(recorded, isTrue);
     expect(s.score.judged, 8);

@@ -100,7 +100,7 @@ app reads Status.mode to confirm it is idle before writing.
 | 3 calibrate | — | starts a calibration run in the background; follow it in Status `cal_phase`. Stored in flash |
 | 4 buzz_test | `pattern u8` | fires a haptic pattern |
 | 5 set_threshold | `conf u8` | the wrong-step threshold: P(expected step) × 255 for a probabilistic classifier (default 26 = 0.10), or the call's confidence for the rule classifier (default 160) |
-| 6 set_window | `ms u16` | timing tolerance ± ms; default 150 |
+| 6 set_window | `ms u16` | timing tolerance ± ms; default 150 (300 ms in all). The app sends its own value (`judgeWindowMs`, also 150) when a session begins |
 | 7 selftest | — | runs the model on stored windows, prints to serial |
 | 8 cal_cancel | — | stops a calibration run and restores the previous calibration |
 

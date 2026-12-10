@@ -126,7 +126,7 @@ class FakeNodeClient extends NodeClient {
       actual = others[_rng.nextInt(others.length)];
       verdict = Verdict.wrongStep;
     } else if (r < pMissed + pWrong + pLate) {
-      errMs = 170 + _rng.nextInt(120);
+      errMs = judgeWindowMs + 20 + _rng.nextInt(120); // outside the window, inside twice it
       verdict = Verdict.offBeat;
     }
     final strike = dueNodeUs + errMs * 1000;
@@ -185,7 +185,10 @@ class FakeNodeClient extends NodeClient {
   @override
   Future<void> setThreshold(int conf) async {}
   @override
-  Future<void> setWindow(int ms) async {}
+  Future<void> setWindow(int ms) async => windowMs = ms;
+
+  /// The timing window last set (for tests); null until one is.
+  int? windowMs;
 
   @override
   Future<void> disconnect() async {

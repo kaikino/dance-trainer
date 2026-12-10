@@ -79,6 +79,23 @@ String timingAdvice(double? meanMs) => switch (meanMs?.roundToDouble()) {
       _ => 'Slightly ahead of the beat: try waiting a touch longer',
     };
 
+/// One foot's mean timing error in a few words (+ = late), in the same bands
+/// as [timingAdvice]: "Left foot: slightly behind the beat".
+String footTiming(Role foot, double? meanMs) {
+  final how = switch (meanMs?.roundToDouble()) {
+    null => 'no timed steps',
+    final e when e.abs() <= 40 => 'on the beat',
+    final e when e > 120 => 'behind the beat',
+    final e when e > 0 => 'slightly behind the beat',
+    final e when e < -120 => 'ahead of the beat',
+    _ => 'slightly ahead of the beat',
+  };
+  return '${footName(foot)} foot: $how';
+}
+
+/// A mean timing error as the summary shows it: "+34 ms", "-12 ms", "–".
+String timingMs(double? meanMs) => meanMs == null ? '–' : '${meanMs.round() > 0 ? '+' : ''}${meanMs.round()} ms';
+
 class _SummaryScreenState extends State<SummaryScreen> {
   HistoryEntry? _self, _previous;
 
@@ -277,15 +294,19 @@ class _SummaryScreenState extends State<SummaryScreen> {
     final delta = headline == null || prev == null ? null : (headline * 100).round() - (prev * 100).round();
     final ring = ScoreRing(
       value: practice ? first : acc,
-      caption: practice ? 'right first time' : 'correct',
+      // A score, not the share correct: an off-beat step earns half ([scoreOf]).
+      caption: practice ? 'right first time' : 'score',
       size: wide ? 200 : 150,
     );
     final facts = [
       // Only worth saying when some steps went unjudged (a node dropped, the run ended early).
       if (score.judged < preset.steps.length)
         _Fact(Icons.done_all_rounded, '${score.judged}/${preset.steps.length}', 'steps judged'),
-      _Fact(Icons.timer_rounded, meanErr == null ? '–' : '${meanErr.round() > 0 ? '+' : ''}${meanErr.round()} ms',
-          timingAdvice(meanErr)),
+      _Fact(Icons.timer_rounded, timingMs(meanErr), timingAdvice(meanErr)),
+      // And each foot's own: one foot is often behind while the other is not.
+      for (final foot in Role.values)
+        _Fact(foot == Role.left ? Icons.arrow_circle_left_outlined : Icons.arrow_circle_right_outlined,
+            timingMs(score.meanTimingMsOf(foot)), footTiming(foot, score.meanTimingMsOf(foot))),
       if (practice) ...[
         _Fact(Icons.verified_rounded, acc == null ? '–' : '${(acc * 100).round()}%', 'after retries'),
         _Fact(Icons.replay_rounded, '${score.rewinds}', score.rewinds == 1 ? 'rewind' : 'rewinds'),
@@ -363,12 +384,6 @@ class _SummaryScreenState extends State<SummaryScreen> {
           for (final v in scoredVerdicts.skip(1)) Expanded(child: _VerdictTile(verdict: v, count: score.count(v))),
         ],
       ),
-      if (score.extras > 0)
-        Padding(
-          padding: const EdgeInsets.only(top: Space.sm, left: Space.xs),
-          child: Text('${Verdict.extra.counted(score.extras)} off the schedule',
-              style: theme.textTheme.bodyLarge?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
-        ),
     ];
   }
 

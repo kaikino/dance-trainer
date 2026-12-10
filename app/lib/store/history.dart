@@ -9,8 +9,10 @@ import '../models/session_score.dart';
 import 'app_dirs.dart';
 import 'profiles.dart';
 
-/// How one step type went in one session: correct out of judged.
-typedef StepTally = ({int correct, int judged});
+/// How one step type went in one session: the credit its steps earned
+/// ([verdictCredit]: 1 for a correct step, ½ for an off-beat one) out of how
+/// many were judged.
+typedef StepTally = ({double credit, int judged});
 
 /// One past scored session, read back from the "score" block of its
 /// session.json. Capture sessions have no score and are not listed.
@@ -59,7 +61,7 @@ class HistoryEntry {
   /// The whole "score" block, for [SessionScore.restore].
   final Map<String, dynamic> score;
 
-  /// Correct out of judged per step type (both feet together), on the same
+  /// Credit out of judged per step type (both feet together), on the same
   /// footing as [headline]: first tries in Practice. Empty for sessions
   /// recorded before per-step results were saved.
   final Map<StepClass, StepTally> byStep;
@@ -101,6 +103,9 @@ class HistoryEntry {
     if (kind == null || kind == SessionKind.capture) return null;
     final whenMs = (s['ended_at_ms'] as num?) ?? (j['t0_app_ms'] as num?);
     double? d(Object? v) => (v as num?)?.toDouble();
+    // The scores as they are worked out now, whatever formula the session was
+    // saved under; a session from before per-step results keeps its own.
+    final now = rescore(s);
     return HistoryEntry(
       sessionId: j['session_id'] as String? ?? '',
       date: DateTime.fromMillisecondsSinceEpoch(whenMs?.toInt() ?? 0),
@@ -108,8 +113,8 @@ class HistoryEntry {
       presetName: j['preset_name'] as String? ?? '',
       kind: kind,
       complete: s['complete'] == true,
-      accuracy: d(s['accuracy']),
-      firstTryAccuracy: d(s['first_try_accuracy']),
+      accuracy: now == null ? d(s['accuracy']) : now.accuracy,
+      firstTryAccuracy: now == null ? d(s['first_try_accuracy']) : now.firstTry,
       judged: (s['judged'] as num?)?.toInt() ?? 0,
       steps: (s['steps'] as num?)?.toInt() ?? 0,
       bpmMin: d(s['bpm_min']) ?? 0,
@@ -125,22 +130,41 @@ class HistoryEntry {
     );
   }
 
-  /// Correct out of judged per expected step type, from a score block's
+  /// A score block's scores worked out again from its "results" rows (see
+  /// [SessionScore.toJson]) as the app grades and scores now ([savedResult],
+  /// [scoreOf]): sessions saved when only correct steps counted, or under a
+  /// narrower timing window, are scored like new ones. Null when the block
+  /// has no rows (saved before per-step results were), so its stored numbers
+  /// are all there is.
+  static ({double? accuracy, double? firstTry})? rescore(Map<String, dynamic> score) {
+    final rows = score['results'];
+    if (rows is! List) return null;
+    final latest = <Verdict>[], first = <Verdict>[];
+    for (final r in rows) {
+      final row = savedResult(r);
+      if (row == null) continue;
+      latest.add(row.verdict);
+      if (row.first case final f?) first.add(f);
+    }
+    return (accuracy: scoreOf(latest), firstTry: scoreOf(first));
+  }
+
+  /// Credit out of judged per expected step type, from a score block's
   /// "results" rows (see [SessionScore.toJson]). In Practice the first-try
-  /// verdict counts, as in the headline.
+  /// verdict counts, as in the headline. Graded as the app grades now
+  /// ([savedResult]).
   static Map<StepClass, StepTally> tallyByStep(Map<String, dynamic> score, {required bool practice}) {
     final out = <StepClass, StepTally>{};
     for (final r in (score['results'] as List?) ?? const []) {
-      if (r is! List || r.length < 6) continue;
-      final expected = r[5], latest = r[1], first = r[4];
+      final row = savedResult(r);
+      if (row == null || (r as List).length < 6) continue;
+      final expected = r[5];
       if (expected is! int || expected <= 0 || expected >= StepClass.values.length) continue;
-      final v = practice && first is int && first >= 0 ? first : latest;
-      if (v is! int || v < 0 || v >= Verdict.values.length) continue;
-      final verdict = Verdict.values[v];
+      final verdict = practice ? (row.first ?? row.verdict) : row.verdict;
       if (verdict == Verdict.unjudged) continue;
       final step = StepClass.values[expected];
-      final t = out[step] ?? (correct: 0, judged: 0);
-      out[step] = (correct: t.correct + (verdict == Verdict.correct ? 1 : 0), judged: t.judged + 1);
+      final t = out[step] ?? (credit: 0.0, judged: 0);
+      out[step] = (credit: t.credit + verdictCredit(verdict), judged: t.judged + 1);
     }
     return out;
   }
@@ -158,7 +182,7 @@ typedef StepInsight = ({StepClass step, StepTrendKind kind, double before, doubl
 ///
 /// The sessions that danced a step type are split in time: the earliest
 /// half and the most recent half (the middle session of an odd count is in
-/// neither). Correct and judged steps are pooled within each half.
+/// neither). Credit and judged steps are pooled within each half.
 /// - improved: the recent half is at least [minGain] better than the
 ///   earliest half.
 /// - needsWork: not improved, and the recent half is still under [goodEnough].
@@ -178,10 +202,10 @@ List<StepInsight> stepInsights(
     if (tallies.length < 2) continue;
     final k = tallies.length ~/ 2;
     StepTally pool(Iterable<StepTally> ts) =>
-        ts.fold<StepTally>((correct: 0, judged: 0), (a, t) => (correct: a.correct + t.correct, judged: a.judged + t.judged));
+        ts.fold<StepTally>((credit: 0.0, judged: 0), (a, t) => (credit: a.credit + t.credit, judged: a.judged + t.judged));
     final early = pool(tallies.take(k)), recent = pool(tallies.skip(tallies.length - k));
     if (early.judged < minSteps || recent.judged < minSteps) continue;
-    final before = early.correct / early.judged, now = recent.correct / recent.judged;
+    final before = early.credit / early.judged, now = recent.credit / recent.judged;
     if (now - before >= minGain - 1e-9) {
       out.add((step: step, kind: StepTrendKind.improved, before: before, now: now));
     } else if (now < goodEnough) {
@@ -209,12 +233,14 @@ double? averageScore(Iterable<HistoryEntry> entries) {
   return scores.isEmpty ? null : scores.reduce((a, b) => a + b) / scores.length;
 }
 
-/// One step type over a set of sessions: every judged step pooled, and how
-/// many of the sessions had it.
-typedef StepAverage = ({StepClass step, int correct, int judged, int sessions});
+/// One step type over a set of sessions: every judged step pooled (the
+/// credit they earned, as in [StepTally]), and how many of the sessions had
+/// it.
+typedef StepAverage = ({StepClass step, double credit, int judged, int sessions});
 
 extension StepAverageX on StepAverage {
-  double get accuracy => correct / judged;
+  /// The step type's score: scored as a session is ([scoreOf]).
+  double get accuracy => credit / judged;
 }
 
 /// Each step type judged in [entries], in the step types' own order.
@@ -223,8 +249,8 @@ List<StepAverage> stepAverages(Iterable<HistoryEntry> entries) {
   for (final e in entries) {
     for (final MapEntry(key: step, value: t) in e.byStep.entries) {
       if (t.judged <= 0) continue;
-      final a = out[step] ?? (step: step, correct: 0, judged: 0, sessions: 0);
-      out[step] = (step: step, correct: a.correct + t.correct, judged: a.judged + t.judged, sessions: a.sessions + 1);
+      final a = out[step] ?? (step: step, credit: 0.0, judged: 0, sessions: 0);
+      out[step] = (step: step, credit: a.credit + t.credit, judged: a.judged + t.judged, sessions: a.sessions + 1);
     }
   }
   return out.values.toList()..sort((a, b) => a.step.index.compareTo(b.step.index));

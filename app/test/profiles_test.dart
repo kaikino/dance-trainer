@@ -11,6 +11,8 @@ import 'package:dance_trainer/screens/profile_history_screen.dart';
 import 'package:dance_trainer/store/history.dart';
 import 'package:dance_trainer/store/profiles.dart';
 import 'package:dance_trainer/store/settings.dart';
+import 'package:dance_trainer/ui/dates.dart';
+import 'package:dance_trainer/ui/progress_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
@@ -28,13 +30,14 @@ StepEvent ev(int seq, Verdict v, StepClass expected, {StepClass did = StepClass.
 
 /// A session.json for [preset] with [verdicts] (one per step, in order).
 Map<String, dynamic> sessionJson(String id, DateTime when, List<Verdict> verdicts,
-    {String? profileId, String dancer = 'x', SessionKind kind = SessionKind.performance}) {
+    {String? profileId, String dancer = 'x', SessionKind kind = SessionKind.performance, bool complete = true}) {
   final s = SessionScore(preset);
   for (var i = 0; i < verdicts.length; i++) {
     final step = preset.steps[i];
-    s.add(step.foot, ev(i, verdicts[i], step.stepClass), step.beat);
+    // An off-beat step is one outside the app's own window too (timingWindowMs).
+    s.add(step.foot, ev(i, verdicts[i], step.stepClass, errMs: verdicts[i] == Verdict.offBeat ? 250 : 0), step.beat);
   }
-  final score = HistoryEntry.summarize(s, kind: kind, complete: true, bpms: [120]);
+  final score = HistoryEntry.summarize(s, kind: kind, complete: complete, bpms: [120]);
   score['ended_at_ms'] = when.millisecondsSinceEpoch;
   return jsonDecode(jsonEncode({
     'session_id': id,
@@ -118,7 +121,7 @@ void main() {
       s.rewind(1);
       s.add(Role.left, ev(0, c, StepClass.sideOut, did: StepClass.sideOut, errMs: 30), 1);
       s.add(Role.right, ev(1, w, StepClass.sideOut, did: StepClass.cross), 2);
-      s.add(Role.left, ev(2, Verdict.offBeat, StepClass.sideOut, errMs: 150), 3);
+      s.add(Role.left, ev(2, Verdict.offBeat, StepClass.sideOut, errMs: 250), 3);
       s.add(Role.left, ev(3, Verdict.extra, StepClass.none), 3.5);
       final j = jsonDecode(jsonEncode(s.toJson())) as Map<String, dynamic>;
       final r = SessionScore.restore(preset, j);
@@ -135,6 +138,70 @@ void main() {
       final a = r.mistakesByStep(), b = s.mistakesByStep();
       expect(a.length, b.length);
       expect(a.first.didInstead, b.first.didInstead);
+    });
+
+    test('a past session is scored again from its saved results: an off-beat step earns half', () {
+      const o = Verdict.offBeat;
+      final j = sessionJson('old', DateTime(2026, 11, 1), [c, c, o, o, w, m, c, c]);
+      final saved = j['score'] as Map<String, dynamic>;
+      // As it was saved when only correct steps counted: 4 of 8.
+      saved['accuracy'] = 0.5;
+      saved['first_try_accuracy'] = 0.5;
+      final e = HistoryEntry.fromSession(j)!;
+      expect(e.accuracy, (4 + 2 * 0.5) / 8);
+      expect(e.firstTryAccuracy, 0.625);
+      expect(e.headline, 0.625);
+      expect(e.byStep[StepClass.sideOut], (credit: 3.0, judged: 4)); // correct, correct, off beat, off beat
+      expect(e.byStep[StepClass.cross], (credit: 2.0, judged: 4));
+      // Saved before per-step results were: its own number is all there is.
+      saved.remove('results');
+      expect(HistoryEntry.fromSession(j)!.accuracy, 0.5);
+    });
+
+    test('a past session is graded again with the app\'s timing window, from the timing it saved', () {
+      const o = Verdict.offBeat;
+      // As saved when the node's verdict was kept: side outs off beat by
+      // 160, -165, 180 and 185 ms, then four correct crosses.
+      List<int> row(int i, Verdict v, int ms, StepClass expected) => [i, v.index, expected.index, ms, v.index, expected.index];
+      final score = <String, dynamic>{
+        'kind': 'performance',
+        'complete': true,
+        'judged': 8,
+        'steps': 8,
+        'accuracy': 0.5,
+        'first_try_accuracy': 0.5,
+        'ended_at_ms': 0,
+        'results': [
+          row(0, o, 160, StepClass.sideOut),
+          row(1, o, -165, StepClass.sideOut),
+          row(2, o, 180, StepClass.sideOut),
+          row(3, o, 185, StepClass.sideOut),
+          for (var i = 4; i < 8; i++) row(i, c, 0, StepClass.cross),
+        ],
+      };
+      final e = HistoryEntry.fromSession({'session_id': 'old', 'preset_id': 99, 'preset_name': 'Mixed', 'score': score})!;
+      // Three of the four are inside the window (within 180 ms): correct now.
+      // The last is still off beat, for half.
+      expect(e.accuracy, (7 + 0.5) / 8);
+      expect(e.firstTryAccuracy, (7 + 0.5) / 8);
+      expect(e.byStep[StepClass.sideOut], (credit: 3.5, judged: 4));
+      expect(e.byStep[StepClass.cross], (credit: 4.0, judged: 4));
+      // Its summary, opened again, counts them the same way.
+      final r = SessionScore.restore(preset, score);
+      expect(r.count(Verdict.correct), 7);
+      expect(r.count(o), 1);
+      expect(r.latest[3]!.verdict, o);
+      expect(r.firstTry[0], Verdict.correct);
+      expect(r.accuracy, e.accuracy);
+      // A first try that differed from the latest keeps the verdict it was saved with.
+      expect(savedResult([0, o.index, 2, 160, w.index, 2])!.first, w);
+      expect(savedResult([0, o.index, 2, 160, -1, 2])!.first, isNull);
+      expect(savedResult('junk'), isNull);
+      // And the other way: saved as correct under a wider window, off beat by this one.
+      expect(savedResult([0, c.index, 2, 190, c.index, 2])!.verdict, o);
+      expect(savedResult([0, c.index, 2, 190, c.index, 2])!.first, o);
+      expect(savedResult([0, c.index, 2, -185, c.index, 2])!.verdict, o);
+      expect(savedResult([0, c.index, 2, -180, c.index, 2])!.verdict, c);
     });
 
     test('rows that do not fit the routine are skipped', () {
@@ -159,8 +226,8 @@ void main() {
         ..add(Role.right, ev(0, w, StepClass.forward, did: StepClass.back), 2);
       final j = jsonDecode(jsonEncode(s.toJson())) as Map<String, dynamic>;
       final tally = HistoryEntry.tallyByStep(j, practice: false);
-      expect(tally[StepClass.turnOut], (correct: 1, judged: 1));
-      expect(tally[StepClass.forward], (correct: 0, judged: 1));
+      expect(tally[StepClass.turnOut], (credit: 1.0, judged: 1));
+      expect(tally[StepClass.forward], (credit: 0.0, judged: 1));
       final r = SessionScore.restore(turning, j);
       expect(r.latest[0]!.expectedClass, StepClass.turnOut);
       expect(r.mistakesByStep().single.step, StepClass.forward);
@@ -176,9 +243,9 @@ void main() {
         ],
       };
       final perf = HistoryEntry.tallyByStep(score, practice: false);
-      expect(perf[StepClass.sideOut], (correct: 2, judged: 2));
-      expect(perf[StepClass.cross], (correct: 0, judged: 1));
-      expect(HistoryEntry.tallyByStep(score, practice: true)[StepClass.sideOut], (correct: 1, judged: 2));
+      expect(perf[StepClass.sideOut], (credit: 2.0, judged: 2));
+      expect(perf[StepClass.cross], (credit: 0.0, judged: 1));
+      expect(HistoryEntry.tallyByStep(score, practice: true)[StepClass.sideOut], (credit: 1.0, judged: 2));
     });
   });
 
@@ -198,7 +265,7 @@ void main() {
           bpmMax: 120,
           byStep: byStep,
         );
-    StepTally t(int correct, int judged) => (correct: correct, judged: judged);
+    StepTally t(num credit, int judged) => (credit: credit.toDouble(), judged: judged);
 
     test('a clear gain from the first sessions to the latest is improved', () {
       final out = stepInsights([
@@ -239,9 +306,9 @@ void main() {
       expect(averagingWindow(newestFirst.take(4).toList(), recent: true).length, 4);
       // Step types are pooled over the same sessions.
       final overall = stepAverages(averagingWindow(newestFirst, recent: false)).single;
-      expect((overall.correct, overall.judged, overall.sessions), (24, 32, 8));
+      expect((overall.credit, overall.judged, overall.sessions), (24.0, 32, 8));
       final recent = stepAverages(averagingWindow(newestFirst, recent: true)).single;
-      expect((recent.correct, recent.judged, recent.sessions), (24, 24, 6));
+      expect((recent.credit, recent.judged, recent.sessions), (24.0, 24, 6));
       expect(recent.accuracy, 1.0);
     });
 
@@ -255,7 +322,7 @@ void main() {
     });
 
     test('the two best and the two worst step types, never the same one twice', () {
-      StepAverage a(StepClass s, int correct) => (step: s, correct: correct, judged: 10, sessions: 2);
+      StepAverage a(StepClass s, num credit) => (step: s, credit: credit.toDouble(), judged: 10, sessions: 2);
       final five = [
         a(StepClass.forward, 9), a(StepClass.back, 4), a(StepClass.sideOut, 10),
         a(StepClass.sideIn, 7), a(StepClass.cross, 2),
@@ -363,6 +430,8 @@ void main() {
         for (var d = 1; d <= 8; d++) {
           await write(sessionJson('s$d', DateTime(2026, 11, d), List.filled(8, d <= 2 ? w : c), profileId: p.id));
         }
+        // And the latest of all ended early: it is not part of the history at all.
+        await write(sessionJson('early', DateTime(2026, 11, 9), [w, w], profileId: p.id, complete: false));
         return p;
       }))!;
       await tester.runAsync(() => tester.pumpWidget(
@@ -375,6 +444,10 @@ void main() {
       expect(find.text('75%'), findsNWidgets(3)); // the score, side out and cross
       expect(find.text('100%'), findsOneWidget); // only the graph's latest session
       expect(find.text('32 judged over 8 sessions'), findsNWidgets(2));
+      expect(find.textContaining('8 sessions · best 100%'), findsOneWidget);
+      expect(find.text('Incomplete'), findsNothing);
+      // The graph: every session.
+      expect(tester.widget<ProgressChart>(find.byType(ProgressChart)).points.length, 8);
 
       await tester.ensureVisible(find.text('Recent'));
       await tester.pumpAndSettle();
@@ -386,6 +459,10 @@ void main() {
       expect(find.text('100%'), findsNWidgets(4)); // now the score, side out and cross too
       expect(find.text('75%'), findsNothing);
       expect(find.text('24 judged over 6 sessions'), findsNWidgets(2));
+      // The graph too: the latest 6 sessions only, oldest first.
+      final recentPoints = tester.widget<ProgressChart>(find.byType(ProgressChart)).points;
+      expect(recentPoints.map((p) => p.value), List.filled(6, 1.0));
+      expect(recentPoints.first.label, friendlyDate(DateTime(2026, 11, 3)));
       expect(tester.takeException(), isNull);
     });
   });

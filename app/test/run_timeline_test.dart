@@ -29,7 +29,7 @@ void main() {
         judge(s, p, i, i.isEven ? Verdict.correct : Verdict.wrongStep);
       }
       for (var i = 8; i < 12; i++) {
-        judge(s, p, i, i == 8 ? Verdict.missed : Verdict.offBeat, ms: 200);
+        judge(s, p, i, i == 8 ? Verdict.missed : Verdict.offBeat, ms: 250);
       }
       final d = RunTimelineData(p, s);
       expect(d.bars, 4);
@@ -44,7 +44,7 @@ void main() {
       expect(d.barStartBeat(3), 9.0);
       // The missed step has no timing; the others keep theirs.
       expect(d.steps.firstWhere((x) => x.verdict == Verdict.missed).timingMs, isNull);
-      expect(d.steps.firstWhere((x) => x.verdict == Verdict.offBeat).timingMs, 200);
+      expect(d.steps.firstWhere((x) => x.verdict == Verdict.offBeat).timingMs, 250);
     });
 
     test('Practice is charted by first tries, and counts rewinds per bar', () {

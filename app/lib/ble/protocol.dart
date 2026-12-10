@@ -223,6 +223,13 @@ Uint8List encodeStart(Mode mode, int t0NodeUs) => (ByteData(6)
 
 Uint8List encodeCmd(Cmd cmd, [List<int> args = const []]) => Uint8List.fromList([cmd.index, ...args]);
 
+/// A step is on the beat when it lands within this many ms of it, either
+/// side (300 ms in all); a landing is matched to a step up to twice this
+/// away. Sent to each node when a session begins ([encodeSetWindow]), so
+/// nodes judge by it whatever their firmware's default (judge.c
+/// WINDOW_MS_DEFAULT, the same).
+const judgeWindowMs = 150;
+
 Uint8List encodeSetWindow(int ms) => (ByteData(3)
       ..setUint8(0, Cmd.setWindow.index)
       ..setUint16(1, ms, Endian.little))

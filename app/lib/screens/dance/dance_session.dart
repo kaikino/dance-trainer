@@ -170,6 +170,8 @@ class DanceSession extends ChangeNotifier {
           await n.syncTime();
           recorder.noteNode(n);
           if (_stale(run)) return;
+          await n.setWindow(judgeWindowMs); // a rebooted node is back on its own default
+          if (_stale(run)) return;
           await n.pushSchedule(_preset.id, _preset.bpm, _preset.scheduleFor(n.role, fromBeat: from));
           if (_stale(run)) return;
           _linked.add(n.role);
@@ -271,9 +273,12 @@ class DanceSession extends ChangeNotifier {
 
   // ---- step events -------------------------------------------------------------
 
-  void _onEvent(NodeClient n, StepEvent e) {
+  void _onEvent(NodeClient n, StepEvent raw) {
     final t0 = _t0AppMs;
     if (_disposed || ending || !scoring || hold != null || t0 == null || n.offsetUs == null) return;
+    // As the app grades it (its own, wider timing window), as the score keeps
+    // it: the chart, the tally and Practice all go by that, not the node's.
+    final e = graded(raw);
     final r = score.addStrike(n.role, e, strikeMs: n.msAfter(e.tStrikeNodeUs, t0), beatMs: _preset.beatMs);
     if (r.fate == EventFate.duplicate) return;
     final i = r.step;
@@ -451,6 +456,7 @@ class DanceSession extends ChangeNotifier {
     final foot = footName(n.role);
     try {
       if (n.offsetUs == null) await n.syncTime();
+      await n.setWindow(judgeWindowMs); // it may have rebooted, back to its own default
       recorder.noteNode(n);
       score.forgetSeq(n.role);
       final t0 = _t0AppMs;

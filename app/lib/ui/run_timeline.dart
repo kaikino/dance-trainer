@@ -104,11 +104,9 @@ class RunTimeline extends StatefulWidget {
   final ValueChanged<double>? onPractice;
   final double height;
 
-  /// Steps within this many ms of the beat are on it (the node's window).
-  static const onBeatMs = 150;
-
-  /// The timing lanes run from this early to this late.
-  static const rangeMs = 300;
+  /// The timing lanes run from this early to this late: as far from its beat
+  /// as the node still matches a step to it.
+  static const rangeMs = 2 * judgeWindowMs;
 
   /// The chart itself (for tests).
   static const chartKey = ValueKey('run-timeline-chart');
@@ -381,8 +379,9 @@ class _TimelinePainter extends CustomPainter {
     // Foot lanes: the on-beat band, the beat line, then a dot per step.
     for (final foot in Role.values) {
       final mid = g.laneMid(foot);
-      final band = RunTimeline.onBeatMs / RunTimeline.rangeMs * g.laneH * 0.46;
-      canvas.drawRect(Rect.fromLTRB(g.left, mid - band, g.right, mid + band),
+      // The app's own window (session_score.dart); late is up.
+      final perMs = g.laneH * 0.46 / RunTimeline.rangeMs;
+      canvas.drawRect(Rect.fromLTRB(g.left, mid - timingLateMs * perMs, g.right, mid + timingEarlyMs * perMs),
           Paint()..color = Verdict.correct.fill.withValues(alpha: 0.1));
       canvas.drawLine(
           Offset(g.left, mid),

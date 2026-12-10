@@ -254,10 +254,18 @@ void main() {
                     : i % 13 == 8
                         ? Verdict.missed
                         : Verdict.correct;
-            score.add(st.foot, StepEvent(i + 1, 0, st.stepClass, 200, st.stepClass, (i % 5 - 2) * 70, v), st.beat);
+            final ms = v == Verdict.offBeat ? 250 : (i % 5 - 2) * 70; // off beat by the app's window too
+            score.add(st.foot, StepEvent(i + 1, 0, st.stepClass, 200, st.stepClass, ms, v), st.beat);
           }
           if (kind == SessionKind.practice) score.rewindsByBar.addAll({3: 2, 7: 1});
+          score.extras = 3; // counted, but no longer shown
           await show(t, SummaryScreen(manager: m, preset: box, kind: kind, dancer: 't', recorder: rec, score: score));
+          // Timing overall and for each foot; off-beat steps still counted; nothing about extra steps.
+          expect(find.textContaining('Left foot: '), findsOneWidget);
+          expect(find.textContaining('Right foot: '), findsOneWidget);
+          expect(find.text('${score.count(Verdict.offBeat)}'), findsWidgets);
+          expect(find.textContaining('off the schedule'), findsNothing);
+          expect(find.textContaining('extra'), findsNothing);
           await t.scrollUntilVisible(find.byKey(RunTimeline.chartKey), 200, scrollable: find.byType(Scrollable).first);
           await t.pump(const Duration(milliseconds: 300));
           await done(t);

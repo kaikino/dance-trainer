@@ -86,14 +86,77 @@ void main() {
     expect(s.judged, 2);
   });
 
+  test('the score: a correct step counts in full, an off-beat one for half, the rest for nothing', () {
+    final s = SessionScore(preset);
+    s.add(Role.left, ev(0, Verdict.correct), at(1));
+    s.add(Role.right, ev(0, Verdict.offBeat, errMs: 250), at(2));
+    s.add(Role.left, ev(1, Verdict.wrongStep, errMs: 250), at(3)); // wrong and late: a wrong step, nothing
+    s.add(Role.right, ev(1, Verdict.missed), at(4));
+    s.add(Role.left, ev(2, Verdict.extra, expected: StepClass.none), at(4.5)); // not a step: not in the score
+    expect(s.judged, 4);
+    expect(s.accuracy, (1 + 0.5) / 4);
+    expect(s.firstTryAccuracy, (1 + 0.5) / 4);
+    expect(scoreOf([Verdict.offBeat, Verdict.offBeat]), 0.5);
+    expect(scoreOf([Verdict.correct, Verdict.unjudged]), 1.0);
+    expect(scoreOf([Verdict.unjudged]), isNull);
+    expect([for (final v in Verdict.values) verdictCredit(v)], [0, 1, 0.5, 0, 0, 0]);
+  });
+
+  test('the app\'s own timing window: the right step within 180 ms of the beat is correct', () {
+    expect((timingLateMs, timingEarlyMs), (180, 180));
+    // The node judged these off beat (outside its 150 ms); the app grades them again.
+    expect(gradedVerdict(Verdict.offBeat, 151), Verdict.correct);
+    expect(gradedVerdict(Verdict.offBeat, 180), Verdict.correct);
+    expect(gradedVerdict(Verdict.offBeat, 181), Verdict.offBeat);
+    expect(gradedVerdict(Verdict.offBeat, -180), Verdict.correct);
+    expect(gradedVerdict(Verdict.offBeat, -181), Verdict.offBeat);
+    // The right step is graded by its timing alone, so one judged or saved
+    // as correct under a wider window is off beat outside this one.
+    expect(gradedVerdict(Verdict.correct, 190), Verdict.offBeat);
+    expect(gradedVerdict(Verdict.correct, -185), Verdict.offBeat);
+    expect(gradedVerdict(Verdict.correct, 180), Verdict.correct);
+    expect(gradedVerdict(Verdict.correct, -180), Verdict.correct);
+    // Nothing else is touched: a wrong step near the beat is still wrong.
+    expect(gradedVerdict(Verdict.wrongStep, 10), Verdict.wrongStep);
+    expect(gradedVerdict(Verdict.missed, 0), Verdict.missed);
+    expect(gradedVerdict(Verdict.extra, 0), Verdict.extra);
+    expect(gradedVerdict(Verdict.unjudged, 0), Verdict.unjudged);
+
+    final s = SessionScore(preset);
+    s.add(Role.left, ev(0, Verdict.offBeat, errMs: 180), at(1)); // late, inside the app's window
+    s.add(Role.right, ev(0, Verdict.offBeat, errMs: -165), at(2)); // early, inside it
+    s.add(Role.left, ev(1, Verdict.offBeat, errMs: -185), at(3)); // too early: still off beat, half
+    s.add(Role.right, ev(1, Verdict.wrongStep, errMs: 20), at(4));
+    expect(s.count(Verdict.correct), 2);
+    expect(s.count(Verdict.offBeat), 1);
+    expect(s.latest[0]!.verdict, Verdict.correct);
+    expect(s.latest[0]!.timingErrMs, 180, reason: 'the timing itself is kept');
+    expect(s.shown[1], Verdict.correct);
+    expect(s.firstTry[2], Verdict.offBeat);
+    expect(s.accuracy, (2 + 0.5) / 4);
+    expect(s.mistakesByStep().fold<int>(0, (n, g) => n + g.count), 2);
+  });
+
+  test('timing per foot: each foot\'s own mean over its correct and off-beat steps', () {
+    final s = SessionScore(preset);
+    expect(s.meanTimingMsOf(Role.left), isNull);
+    s.add(Role.left, ev(0, Verdict.correct, errMs: 20), at(1));
+    s.add(Role.right, ev(0, Verdict.correct, errMs: -40), at(2));
+    s.add(Role.left, ev(1, Verdict.offBeat, errMs: 220), at(3));
+    s.add(Role.right, ev(1, Verdict.wrongStep, errMs: 300), at(4)); // a wrong step is not timed
+    expect(s.meanTimingMsOf(Role.left), 120);
+    expect(s.meanTimingMsOf(Role.right), -40);
+    expect(s.meanTimingMs, closeTo((20 - 40 + 220) / 3, 1e-9));
+  });
+
   test('mistake ranking is stable on ties: earliest in the routine first', () {
     final s = SessionScore(preset);
     s.add(Role.right, ev(0, Verdict.missed), at(2)); // right forward
-    s.add(Role.left, ev(0, Verdict.offBeat, errMs: 200), at(3)); // left forward
+    s.add(Role.left, ev(0, Verdict.offBeat, errMs: 250), at(3)); // left forward
     final m = s.mistakesByStep();
     expect(m.first.foot, Role.right);
     expect(m.map((g) => g.count), [1, 1]);
-    expect(s.meanTimingMs, 200);
+    expect(s.meanTimingMs, 250);
   });
 
   test('first-try accuracy keeps the first attempt; a replay only fixes the latest', () {

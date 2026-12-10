@@ -24,6 +24,12 @@ static const char *TAG = "judge";
 // when the call differs and its confidence is at least THRESHOLD (160).
 #define P_THRESHOLD_DEFAULT 26
 #define THRESHOLD_DEFAULT   160
+
+// Judging a step's timing: on the beat when it lands within this many ms of it,
+// either side (300 ms in all). A landing is matched to a step up to twice this
+// away. The app sets it each session (DT_CMD_SET_WINDOW; protocol.dart
+// judgeWindowMs), so the two must agree.
+#define WINDOW_MS_DEFAULT   150
 extern QueueHandle_t window_q, haptic_q, event_q;
 
 typedef struct {
@@ -54,7 +60,7 @@ void judge_init(void)
     memset(&J, 0, sizeof J);
     J.threshold = THRESHOLD_DEFAULT;
     J.p_threshold = P_THRESHOLD_DEFAULT;
-    J.window_ms = 150;
+    J.window_ms = WINDOW_MS_DEFAULT;
 }
 
 void judge_schedule_begin(const dt_sched_header_t *h)
