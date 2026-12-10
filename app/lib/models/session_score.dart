@@ -33,6 +33,78 @@ typedef MistakeGroup = ({
   int first,
 });
 
+/// The app's own timing window: the right step is graded correct when it
+/// lands no more than [timingLateMs] after its beat and no more than
+/// [timingEarlyMs] before it (±180 ms, 360 ms in all). The app is for
+/// beginners, so it is friendlier than the nodes' ±150 ms; ±200 ms was
+/// tried and was too lenient. The nodes judge with a narrower
+/// one (protocol.dart [judgeWindowMs]) and are not told of this: the app
+/// grades the right step again from the timing error the node sent with it
+/// ([gradedVerdict]). Neither side can be wider than twice the nodes'
+/// window: further from its beat than that, a node does not match a landing
+/// to the step at all.
+const timingLateMs = 180, timingEarlyMs = 180;
+
+/// A timing error (ms, + = late) inside the app's window.
+bool onTheBeat(int timingErrMs) => timingErrMs <= timingLateMs && timingErrMs >= -timingEarlyMs;
+
+/// [v] as the app grades it. The right step (correct or off beat, whichever
+/// window it was judged or saved under) is correct inside the app's window
+/// ([onTheBeat]) and off beat outside it. Every other verdict stands; a
+/// wrong step stays wrong however close to the beat it was.
+Verdict gradedVerdict(Verdict v, int timingErrMs) => v == Verdict.correct || v == Verdict.offBeat
+    ? (onTheBeat(timingErrMs) ? Verdict.correct : Verdict.offBeat)
+    : v;
+
+/// [e] with its verdict as the app grades it ([gradedVerdict]).
+StepEvent graded(StepEvent e) {
+  final v = gradedVerdict(e.verdict, e.timingErrMs);
+  return v == e.verdict
+      ? e
+      : StepEvent(e.seq, e.tStrikeNodeUs, e.stepClass, e.confidence, e.expectedClass, e.timingErrMs, v);
+}
+
+/// One row of a saved score block's "results" ([SessionScore.toJson]) read
+/// back: the step's index, its latest verdict and its first-try verdict as
+/// the app grades them now ([gradedVerdict]), and the timing error. Null for
+/// a row that is not one. A session saved under another window, narrower or
+/// wider, is graded like a new one this way.
+///
+/// The row holds one timing error, the latest try's. The first try is graded
+/// with it when it got the same verdict (always, outside Practice); a first
+/// try that differed keeps the verdict it was saved with.
+({int step, Verdict verdict, Verdict? first, int timingMs})? savedResult(Object? row) {
+  if (row is! List || row.length < 5) return null;
+  Verdict? at(Object? i) => i is int && i >= 0 && i < Verdict.values.length ? Verdict.values[i] : null;
+  final step = row[0], saved = at(row[1]);
+  if (step is! int || saved == null) return null;
+  final timingMs = (row[3] as num?)?.toInt() ?? 0;
+  final verdict = gradedVerdict(saved, timingMs);
+  final first = at(row[4]);
+  return (step: step, verdict: verdict, first: first == saved ? verdict : first, timingMs: timingMs);
+}
+
+/// What a verdict is worth towards the score: a correct step counts in full,
+/// the right step early or late (off beat) for half, and anything else for
+/// nothing. A wrong step that was also off the beat is a wrong step (the
+/// node reports it as one) and scores nothing.
+double verdictCredit(Verdict v) => switch (v) {
+      Verdict.correct => 1.0,
+      Verdict.offBeat => 0.5,
+      _ => 0.0,
+    };
+
+/// The score over [verdicts]: (correct + ½ × off beat) / judged, where judged
+/// is every verdict but unjudged. Null when none was judged.
+double? scoreOf(Iterable<Verdict> verdicts) {
+  var credit = 0.0, judged = 0;
+  for (final v in verdicts) {
+    if (v == Verdict.unjudged) continue;
+    judged++;
+    credit += verdictCredit(v);
+  }
+  return judged == 0 ? null : credit / judged;
+}
 
 /// Scores a session from the nodes' step events: one result per scheduled
 /// step, where a later verdict for a step replaces an earlier one (a practice
@@ -49,18 +121,17 @@ class SessionScore {
   /// summary can be shown again. Entries that do not fit [preset] are skipped.
   factory SessionScore.restore(Preset preset, Map<String, dynamic> score) {
     final s = SessionScore(preset);
-    T? at<T>(List<T> values, Object? i) => i is int && i >= 0 && i < values.length ? values[i] : null;
     for (final r in (score['results'] as List?) ?? const []) {
-      if (r is! List || r.length < 5) continue;
-      final i = r[0];
-      final v = at(Verdict.values, r[1]);
-      final did = at(StepClass.values, r[2]) ?? StepClass.none;
-      if (i is! int || i < 0 || i >= preset.steps.length || v == null) continue;
-      final e = StepEvent(0, 0, did, 0, preset.steps[i].nodeClass, (r[3] as num?)?.toInt() ?? 0, v);
+      final row = savedResult(r); // graded as the app grades now
+      if (row == null || row.step < 0 || row.step >= preset.steps.length) continue;
+      final i = row.step, v = row.verdict;
+      final d = (r as List)[2];
+      final did = d is int && d >= 0 && d < StepClass.values.length ? StepClass.values[d] : StepClass.none;
+      final e = StepEvent(0, 0, did, 0, preset.steps[i].nodeClass, row.timingMs, v);
       s.latest[i] = e;
       s._counts.update(v, (n) => n + 1, ifAbsent: () => 1);
       s.shown[i] = v;
-      if (at(Verdict.values, r[4]) case final first?) s.firstTry[i] = first;
+      if (row.first case final first?) s.firstTry[i] = first;
     }
     s.extras = (score['extras'] as num?)?.toInt() ?? 0;
     for (final MapEntry(:key, :value) in ((score['rewinds_by_bar'] as Map?) ?? const {}).entries) {
@@ -142,16 +213,15 @@ class SessionScore {
   /// Steps with a verdict (correct or a mistake).
   int get judged => latest.length - count(Verdict.unjudged);
 
-  /// Share of judged steps that were correct, or null before any.
-  double? get accuracy => judged == 0 ? null : count(Verdict.correct) / judged;
+  /// The score: (correct + ½ × off beat) / judged steps ([scoreOf]), or null
+  /// before any.
+  double? get accuracy => judged == 0
+      ? null
+      : (count(Verdict.correct) + verdictCredit(Verdict.offBeat) * count(Verdict.offBeat)) / judged;
 
-  /// Share of judged steps that were correct the first time they were danced.
-  /// In Practice this is the honest number: [accuracy] counts the retries.
-  double? get firstTryAccuracy {
-    final judgedFirst = firstTry.values.where((v) => v != Verdict.unjudged);
-    if (judgedFirst.isEmpty) return null;
-    return judgedFirst.where((v) => v == Verdict.correct).length / judgedFirst.length;
-  }
+  /// The same score over the first time each step was danced. In Practice
+  /// this is the honest number: [accuracy] counts the retries.
+  double? get firstTryAccuracy => scoreOf(firstTry.values);
 
   /// The bar that took the most tries (rewinds + 1), or null with no rewinds.
   ({int bar, int tries})? get hardestBar {
@@ -161,10 +231,20 @@ class SessionScore {
   }
 
   /// Mean timing error over correct and off-beat steps, ms (+ = late).
-  double? get meanTimingMs {
-    final timed = latest.values.where((e) => e.verdict == Verdict.correct || e.verdict == Verdict.offBeat);
-    if (timed.isEmpty) return null;
-    return timed.map((e) => e.timingErrMs).reduce((a, b) => a + b) / timed.length;
+  double? get meanTimingMs => _meanTiming(null);
+
+  /// [meanTimingMs] over one foot's steps; null when none of them was timed.
+  double? meanTimingMsOf(Role foot) => _meanTiming(foot);
+
+  double? _meanTiming(Role? foot) {
+    var sum = 0, n = 0;
+    for (final MapEntry(key: i, value: e) in latest.entries) {
+      if (e.verdict != Verdict.correct && e.verdict != Verdict.offBeat) continue;
+      if (foot != null && preset.steps[i].foot != foot) continue;
+      sum += e.timingErrMs;
+      n++;
+    }
+    return n == 0 ? null : sum / n;
   }
 
   /// Mistakes grouped by foot and scheduled step, worst first. Ties go to the
@@ -223,7 +303,11 @@ class SessionScore {
   /// Scores one event from [foot] that belongs to the step nearest [beat]
   /// (fractional), at most [within] beats away. The caller places a judged
   /// event at the step the node judged it against (see DanceSession).
+  ///
+  /// The event is kept as the app grades it ([graded]): [latest] holds an
+  /// off-beat step inside the app's own window as correct.
   ScoredEvent add(Role foot, StepEvent e, double beat, {double within = nearWithin}) {
+    e = graded(e);
     final last = _lastSeq[foot];
     // u16 counter: newer means 1..32767 ahead, modulo 2^16.
     if (last != null) {

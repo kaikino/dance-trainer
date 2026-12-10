@@ -17,7 +17,8 @@ import '../ui/progress_chart.dart';
 import '../ui/style.dart';
 import 'summary_screen.dart';
 
-/// One dancer's history across every routine: per routine (folded) their
+/// One dancer's history across every routine, full runs only (a session
+/// ended early is left out altogether): per routine (folded) their
 /// average score (overall, or over the latest sessions), their best and worst
 /// step types, the score over time, how each step type has gone, and, folded
 /// inside, that routine's past sessions, each of which opens its summary again.
@@ -43,7 +44,9 @@ class _ProfileHistoryScreenState extends State<ProfileHistoryScreen> {
   }
 
   Future<void> _load() async {
-    final entries = await SessionHistory.load(profile: widget.profile);
+    // Full runs only: a session ended early (or drilled from a later bar) is
+    // not part of a dancer's history: not listed, averaged or graphed.
+    final entries = (await SessionHistory.load(profile: widget.profile)).where((e) => e.complete).toList();
     final presets = <int, Preset>{};
     try {
       final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
@@ -148,7 +151,7 @@ class _ProfileHistoryScreenState extends State<ProfileHistoryScreen> {
             const SizedBox(height: Space.md),
             Text('No sessions yet', style: theme.textTheme.headlineSmall),
             const SizedBox(height: Space.sm),
-            Text('Dance a routine and your scores and progress will show up here.',
+            Text('Dance a routine to the end and your scores and progress will show up here.',
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodyLarge?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
           ],
@@ -166,7 +169,7 @@ class _DanceProgress extends StatefulWidget {
   const _DanceProgress({required this.name, required this.entries, required this.canOpen, required this.onOpen});
   final String name;
 
-  /// This routine's sessions, newest first.
+  /// This routine's sessions (full runs), newest first.
   final List<HistoryEntry> entries;
 
   /// Whether a session's summary can be shown again, and showing it.
@@ -187,9 +190,11 @@ class _DanceProgressState extends State<_DanceProgress> {
     final scheme = theme.colorScheme;
     final entries = widget.entries;
     final best = SessionHistory.best(entries);
-    final full = entries.reversed.where((e) => e.complete && e.headline != null).toList();
-    // What the averages cover: the score, the highlights and each step type.
+    // What Overall or Recent covers: the average score, the highlights, the
+    // graph and each step type.
     final window = averagingWindow(entries, recent: _recent);
+    // The graph's sessions, oldest first.
+    final graphed = window.reversed.where((e) => e.headline != null).toList();
     final averages = stepAverages(window);
     final highlights = stepHighlights(averages);
     final caption = theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant);
@@ -234,18 +239,23 @@ class _DanceProgressState extends State<_DanceProgress> {
           for (final a in highlights.best) _HighlightRow(average: a, best: true),
           for (final a in highlights.worst) _HighlightRow(average: a, best: false),
           const SectionHeader('Score over time', top: Space.sm),
-          if (full.isEmpty)
-            Text('No full run yet: dance it to the end to start the graph.', style: caption)
+          if (graphed.isEmpty)
+            Text('No scored session yet.', style: caption)
           else ...[
             ProgressChart(
+              // A new graph for the other sessions, not the old one's pick carried over.
+              key: ValueKey(_recent),
               points: [
-                for (final e in full) (value: e.headline!, label: friendlyDate(e.date)),
+                for (final e in graphed) (value: e.headline!, label: friendlyDate(e.date)),
               ],
-              firstLabel: friendlyDate(full.first.date),
-              lastLabel: full.length > 1 ? friendlyDate(full.last.date) : null,
+              firstLabel: friendlyDate(graphed.first.date),
+              lastLabel: graphed.length > 1 ? friendlyDate(graphed.last.date) : null,
             ),
             const SizedBox(height: Space.xs),
-            Text('Full runs only. Tap or drag across the graph to see each session.', style: caption),
+            Text(
+                '${_recent && window.length < entries.length ? 'Your last ${window.length} sessions. ' : ''}'
+                'Tap or drag across the graph to see each session.',
+                style: caption),
           ],
           if (averages.isNotEmpty) ...[
             const SectionHeader('By step type'),
@@ -347,7 +357,8 @@ class _HighlightRow extends StatelessWidget {
                               ? 'You still need to work on your $step'
                               : 'Your $step is one of your lowest steps'),
                       style: theme.textTheme.titleMedium),
-                  Text('${(average.accuracy * 100).round()}% correct',
+                  // A score, not a share correct: an off-beat step earns half.
+                  Text('Score: ${(average.accuracy * 100).round()}%',
                       style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant)),
                 ],
               ),
@@ -376,7 +387,7 @@ class _StepRow extends StatelessWidget {
     final step = average.step;
     final values = [
       for (final e in sessions)
-        if (e.byStep[step] case final t? when t.judged > 0) t.correct / t.judged,
+        if (e.byStep[step] case final t? when t.judged > 0) t.credit / t.judged,
     ];
     final pct = '${(average.accuracy * 100).round()}%';
     return Semantics(

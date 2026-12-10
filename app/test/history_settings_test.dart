@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:dance_trainer/ble/protocol.dart';
 import 'package:dance_trainer/models/session_kind.dart';
 import 'package:dance_trainer/screens/summary_screen.dart';
 import 'package:dance_trainer/store/history.dart';
@@ -124,5 +125,13 @@ void main() {
     expect(timingAdvice(12), 'Right on the beat');
     expect(timingAdvice(80), startsWith('Slightly behind the beat'));
     expect(timingAdvice(-80), startsWith('Slightly ahead of the beat'));
+    // Each foot's own, in the same bands.
+    expect(footTiming(Role.left, 12), 'Left foot: on the beat');
+    expect(footTiming(Role.right, 80), 'Right foot: slightly behind the beat');
+    expect(footTiming(Role.right, 130), 'Right foot: behind the beat');
+    expect(footTiming(Role.left, -80), 'Left foot: slightly ahead of the beat');
+    expect(footTiming(Role.left, -130), 'Left foot: ahead of the beat');
+    expect(footTiming(Role.left, null), 'Left foot: no timed steps');
+    expect([timingMs(33.6), timingMs(-12.2), timingMs(0), timingMs(null)], ['+34 ms', '-12 ms', '0 ms', '–']);
   });
 }

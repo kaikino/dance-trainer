@@ -75,7 +75,7 @@ History screen reads it back.
 | `complete` | danced from beat 1 to the end; false when ended early, drilled from a later bar, or a Practice bar was skipped with Keep going |
 | `judged` | steps with a verdict (correct or a mistake) |
 | `steps` | scheduled steps in the routine |
-| `accuracy` | share of judged steps whose latest verdict is correct; `null` with none judged |
+| `accuracy` | the score over each judged step's latest verdict: (correct + ½ × off beat) / judged; `null` with none judged. Sessions saved before off-beat steps earned half hold the share correct; the app works the score out again from `results` when it lists them. Verdicts in the score block are the app's: the right step within ±180 ms of its beat is correct (`timingLateMs`, `timingEarlyMs`), though the node, judging at ±150 ms, sent it as off beat. The app grades saved sessions again by that window from each row's timing error when it lists them, whatever window they were saved under. `events.csv` keeps the node's verdicts |
 | `first_try_accuracy` | the same over each step's first attempt (before a rewind replayed it); `null` with none |
 | `bpm_min`, `bpm_max` | slowest and fastest segment tempo (Practice may slow down) |
 | `ended_at_ms` | app time the session ended |
