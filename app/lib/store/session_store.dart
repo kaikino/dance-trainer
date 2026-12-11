@@ -94,7 +94,13 @@ class SessionRecorder {
   final _syncs = <Map<String, Object?>>[];
 
   void noteNode(NodeClient n) {
-    final meta = {'offset_us': n.offsetUs, 'fw_version': n.status?.fwVersion};
+    final meta = {
+      'offset_us': n.offsetUs,
+      'fw_version': n.status?.fwVersion,
+      // What the app corrected for (0 = nothing), and what it measured.
+      'clock_rate_ppm': (n.clockRate * 1e6).round(),
+      'clock_rate_measured_ppm': n.measuredClockRate == null ? null : (n.measuredClockRate! * 1e6).round(),
+    };
     _nodeMeta[n.role] = meta;
     final last = _syncs.lastWhere((s) => s['foot'] == n.roleLabel, orElse: () => const {});
     if (n.offsetUs == null || last['offset_us'] == n.offsetUs) return;
@@ -139,10 +145,9 @@ class SessionRecorder {
   /// node's clock is synced. Resolved against now, so the node's clock wrap
   /// and a reconnect (new offset) are both handled.
   static double? _appMs(NodeClient n, int tNodeUs) {
-    final offset = n.offsetUs;
-    if (offset == null) return null;
+    if (n.offsetUs == null) return null;
     final now = DateTime.now().millisecondsSinceEpoch;
-    return now + nodeMsAfter(tNodeUs, now, offset);
+    return now + n.msAfter(tNodeUs, now);
   }
 
   void _onBatch(NodeClient n, StreamBatch b) {

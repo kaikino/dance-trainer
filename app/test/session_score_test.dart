@@ -102,19 +102,19 @@ void main() {
     expect([for (final v in Verdict.values) verdictCredit(v)], [0, 1, 0.5, 0, 0, 0]);
   });
 
-  test('the app\'s own timing window: the right step within 180 ms of the beat is correct', () {
-    expect((timingLateMs, timingEarlyMs), (180, 180));
+  test('the app\'s own timing window: the right step up to 200 ms late or 180 ms early is correct', () {
+    expect((timingLateMs, timingEarlyMs), (200, 180));
     // The node judged these off beat (outside its 150 ms); the app grades them again.
     expect(gradedVerdict(Verdict.offBeat, 151), Verdict.correct);
-    expect(gradedVerdict(Verdict.offBeat, 180), Verdict.correct);
-    expect(gradedVerdict(Verdict.offBeat, 181), Verdict.offBeat);
+    expect(gradedVerdict(Verdict.offBeat, 200), Verdict.correct);
+    expect(gradedVerdict(Verdict.offBeat, 201), Verdict.offBeat);
     expect(gradedVerdict(Verdict.offBeat, -180), Verdict.correct);
     expect(gradedVerdict(Verdict.offBeat, -181), Verdict.offBeat);
     // The right step is graded by its timing alone, so one judged or saved
     // as correct under a wider window is off beat outside this one.
-    expect(gradedVerdict(Verdict.correct, 190), Verdict.offBeat);
+    expect(gradedVerdict(Verdict.correct, 205), Verdict.offBeat);
     expect(gradedVerdict(Verdict.correct, -185), Verdict.offBeat);
-    expect(gradedVerdict(Verdict.correct, 180), Verdict.correct);
+    expect(gradedVerdict(Verdict.correct, 200), Verdict.correct);
     expect(gradedVerdict(Verdict.correct, -180), Verdict.correct);
     // Nothing else is touched: a wrong step near the beat is still wrong.
     expect(gradedVerdict(Verdict.wrongStep, 10), Verdict.wrongStep);

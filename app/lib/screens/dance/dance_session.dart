@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 
 import '../../audio/beat_clock.dart';
+import '../../ble/clock_sync.dart';
 import '../../ble/node_client.dart';
 import '../../ble/protocol.dart';
 import '../../chart/step_chart.dart';
@@ -172,7 +173,7 @@ class DanceSession extends ChangeNotifier {
           if (_stale(run)) return;
           await n.setWindow(judgeWindowMs); // a rebooted node is back on its own default
           if (_stale(run)) return;
-          await n.pushSchedule(_preset.id, _preset.bpm, _preset.scheduleFor(n.role, fromBeat: from));
+          await _pushSchedule(n, from);
           if (_stale(run)) return;
           _linked.add(n.role);
         }
@@ -197,7 +198,7 @@ class DanceSession extends ChangeNotifier {
       if (_pendingPause case final reason?) return pause(reason);
       if (demo) return _done(run);
       for (final n in live) {
-        await n.start(kind.nodeMode, t0);
+        await _startNode(n, t0);
         if (_stale(run)) return await _afterStale();
       }
       _done(run);
@@ -273,13 +274,50 @@ class DanceSession extends ChangeNotifier {
 
   // ---- step events -------------------------------------------------------------
 
+  /// Per node: the length of a beat at the tempo it was sent, and the node time
+  /// it was given for beat 1. Its judged events are placed and timed by these.
+  final _sentBeatMs = <Role, double>{};
+  final _t0NodeUs = <Role, int>{};
+
+  /// The routine from [from] on, at the tempo that fits the node's clock
+  /// ([NodeClient.nodeBpm]): the routine's own unless its clock runs fast or slow.
+  Future<void> _pushSchedule(NodeClient n, double from) {
+    final bpm = n.nodeBpm(_preset.bpm);
+    _sentBeatMs[n.role] = 60000 / bpm;
+    return n.pushSchedule(_preset.id, bpm, _preset.scheduleFor(n.role, fromBeat: from));
+  }
+
+  Future<void> _startNode(NodeClient n, int t0) {
+    _t0NodeUs[n.role] = n.appMsToNodeUs(t0);
+    return n.start(kind.nodeMode, t0);
+  }
+
+  /// Where on the app's clock (ms after beat 1) the step [e] was judged against
+  /// falls: the node placed it by its own clock, at the tempo it was sent. Null
+  /// for an event judged against no step, and with no clock correction.
+  double? _judgedStepMs(NodeClient n, StepEvent e) {
+    final sent = _sentBeatMs[n.role], t0Node = _t0NodeUs[n.role];
+    if (n.clockRate == 0 || sent == null || t0Node == null || e.expectedClass == StepClass.none) return null;
+    final beats = (u32DeltaUs(e.tStrikeNodeUs, t0Node) / 1000.0 - e.timingErrMs) / sent;
+    return beats * _preset.beatMs;
+  }
+
   void _onEvent(NodeClient n, StepEvent raw) {
     final t0 = _t0AppMs;
     if (_disposed || ending || !scoring || hold != null || t0 == null || n.offsetUs == null) return;
     // As the app grades it (its own, wider timing window), as the score keeps
     // it: the chart, the tally and Practice all go by that, not the node's.
-    final e = graded(raw);
-    final r = score.addStrike(n.role, e, strikeMs: n.msAfter(e.tStrikeNodeUs, t0), beatMs: _preset.beatMs);
+    var timed = raw;
+    var strikeMs = n.msAfter(raw.tStrikeNodeUs, t0);
+    // A node whose clock runs fast or slow: time the step on the app's clock
+    // instead (the node's error has its clock's drift in it), and place it at
+    // the step the node judged it against.
+    if (_judgedStepMs(n, raw) case final stepMs?) {
+      if (raw.verdict != Verdict.missed) timed = raw.withTimingErr((strikeMs - stepMs).round());
+      strikeMs = stepMs + timed.timingErrMs;
+    }
+    final e = graded(timed);
+    final r = score.addStrike(n.role, e, strikeMs: strikeMs, beatMs: _preset.beatMs);
     if (r.fate == EventFate.duplicate) return;
     final i = r.step;
     if (i != null) chart.hit(n.role, e.verdict, timingErrMs: e.timingErrMs);
@@ -351,7 +389,7 @@ class DanceSession extends ChangeNotifier {
     try {
       final nodes = demo ? const <NodeClient>[] : live;
       for (final n in nodes) {
-        await n.pushSchedule(_preset.id, _preset.bpm, _preset.scheduleFor(n.role, fromBeat: beat));
+        await _pushSchedule(n, beat);
         if (_stale(run)) return await _afterStale();
       }
       final t0 = await _clock.resumeFrom(beat);
@@ -361,7 +399,7 @@ class DanceSession extends ChangeNotifier {
       hold = null;
       _changed();
       for (final n in nodes) {
-        await n.start(kind.nodeMode, t0);
+        await _startNode(n, t0);
         if (_stale(run)) return await _afterStale();
       }
       _done(run);
@@ -463,8 +501,8 @@ class DanceSession extends ChangeNotifier {
       // While held, the next resume starts it with the others.
       if (hold == null && t0 != null && !ending) {
         final from = max(score.fromBeat, _preset.barStart(max(1.0, _clock.nowBeat)) + _preset.beatsPerBar);
-        await n.pushSchedule(_preset.id, _preset.bpm, _preset.scheduleFor(n.role, fromBeat: from));
-        await n.start(kind.nodeMode, t0);
+        await _pushSchedule(n, from);
+        await _startNode(n, t0);
       }
       missing.remove(n.role);
       _changed();

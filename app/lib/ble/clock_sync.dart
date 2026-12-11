@@ -55,3 +55,32 @@ Future<int> estimateOffset(Future<SyncSample> Function() exchange, {int rounds =
   if (best == null) throw TimeSyncFailed(rounds);
   return best;
 }
+
+/// Two syncs closer together than this say too little about the node's clock
+/// rate: a sync is good to a few ms, which over 10 s is already 0.05 %.
+const minRateBaselineMs = 10000;
+
+/// A rate further from the app's clock than this (1 %) is not an oscillator:
+/// the node rebooted between the two syncs, or the tablet's clock was set.
+const maxClockRate = 0.01;
+
+/// How much faster than the app's clock a node's clock runs (0.004 = 0.4 %
+/// fast, negative = slow), from two syncs of the same run of its clock: the
+/// offset was [offset0Us] at app time [at0Ms] and [offset1Us] at [at1Ms].
+/// Null when the two are too close together to tell, or do not belong to one
+/// run of the clock ([maxClockRate]).
+///
+/// A node whose clock runs fast reaches each beat's time early, so it reads
+/// every landing later and later as a session goes on: 0.4 % is 150 ms by
+/// the end of a 35 s routine, the whole timing window.
+double? clockRateBetween({required int offset0Us, required int at0Ms, required int offset1Us, required int at1Ms}) {
+  final dtMs = at1Ms - at0Ms;
+  if (dtMs < minRateBaselineMs) return null;
+  final r = u32DeltaUs(offset1Us, offset0Us) / (dtMs * 1000.0);
+  return r.abs() <= maxClockRate ? r : null;
+}
+
+/// The tempo to send a node whose clock runs at [rate] ([clockRateBetween]) so
+/// that its beats last as long as the app's: a fast clock counts more of its
+/// own microseconds per beat. Rounded to 0.1, all the node keeps (bpm_x10).
+double bpmForNode(double bpm, double rate) => rate == 0 ? bpm : (bpm / (1 + rate) * 10).round() / 10;

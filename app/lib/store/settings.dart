@@ -23,6 +23,16 @@ class AppSettings {
   /// The song select plays the routine in the middle (off: silent browsing).
   static bool musicPreview = true;
 
+  /// Correct for a node whose clock runs fast or slow (NodeClient.clockRate):
+  /// it is sent a tempo that fits its clock, and its steps are timed on the
+  /// app's. Off: every node is taken to keep the app's time exactly, as before.
+  static bool clockCompensation = true;
+
+  /// The last clock rate measured per node ('L', 'R'), in parts per million
+  /// fast. It belongs to the board's oscillator, so it serves a session that
+  /// starts before a new measurement is possible.
+  static Map<String, double> clockRatePpm = {};
+
   static Future<File> _file() async => File('${(await AppDirs.private()).path}/settings.json');
 
   static Future<void> load() async {
@@ -34,6 +44,11 @@ class AppSettings {
       lastPresetId = j['last_preset_id'] as int?;
       lastKind = j['last_kind'] as String?;
       musicPreview = j['music_preview'] as bool? ?? true;
+      clockCompensation = j['clock_compensation'] as bool? ?? true;
+      clockRatePpm = {
+        for (final e in ((j['clock_rate_ppm'] as Map<String, dynamic>?) ?? const {}).entries)
+          if (e.value is num) e.key: (e.value as num).toDouble(),
+      };
       tempoByKind = {
         for (final e in ((j['tempo_by_kind'] as Map<String, dynamic>?) ?? const {}).entries)
           if (e.value is num) e.key: (e.value as num).toDouble(),
@@ -52,6 +67,8 @@ class AppSettings {
       'last_kind': lastKind,
       'tempo_by_kind': tempoByKind,
       'music_preview': musicPreview,
+      'clock_compensation': clockCompensation,
+      'clock_rate_ppm': clockRatePpm,
     }));
   }
 }

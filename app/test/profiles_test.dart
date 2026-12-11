@@ -161,7 +161,7 @@ void main() {
     test('a past session is graded again with the app\'s timing window, from the timing it saved', () {
       const o = Verdict.offBeat;
       // As saved when the node's verdict was kept: side outs off beat by
-      // 160, -165, 180 and 185 ms, then four correct crosses.
+      // 160, -165, 180 and 205 ms, then four correct crosses.
       List<int> row(int i, Verdict v, int ms, StepClass expected) => [i, v.index, expected.index, ms, v.index, expected.index];
       final score = <String, dynamic>{
         'kind': 'performance',
@@ -175,12 +175,12 @@ void main() {
           row(0, o, 160, StepClass.sideOut),
           row(1, o, -165, StepClass.sideOut),
           row(2, o, 180, StepClass.sideOut),
-          row(3, o, 185, StepClass.sideOut),
+          row(3, o, 205, StepClass.sideOut),
           for (var i = 4; i < 8; i++) row(i, c, 0, StepClass.cross),
         ],
       };
       final e = HistoryEntry.fromSession({'session_id': 'old', 'preset_id': 99, 'preset_name': 'Mixed', 'score': score})!;
-      // Three of the four are inside the window (within 180 ms): correct now.
+      // Three of the four are inside the window (200 ms late, 180 early): correct now.
       // The last is still off beat, for half.
       expect(e.accuracy, (7 + 0.5) / 8);
       expect(e.firstTryAccuracy, (7 + 0.5) / 8);
@@ -198,8 +198,8 @@ void main() {
       expect(savedResult([0, o.index, 2, 160, -1, 2])!.first, isNull);
       expect(savedResult('junk'), isNull);
       // And the other way: saved as correct under a wider window, off beat by this one.
-      expect(savedResult([0, c.index, 2, 190, c.index, 2])!.verdict, o);
-      expect(savedResult([0, c.index, 2, 190, c.index, 2])!.first, o);
+      expect(savedResult([0, c.index, 2, 205, c.index, 2])!.verdict, o);
+      expect(savedResult([0, c.index, 2, 205, c.index, 2])!.first, o);
       expect(savedResult([0, c.index, 2, -185, c.index, 2])!.verdict, o);
       expect(savedResult([0, c.index, 2, -180, c.index, 2])!.verdict, c);
     });

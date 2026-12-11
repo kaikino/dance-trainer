@@ -35,15 +35,16 @@ typedef MistakeGroup = ({
 
 /// The app's own timing window: the right step is graded correct when it
 /// lands no more than [timingLateMs] after its beat and no more than
-/// [timingEarlyMs] before it (±180 ms, 360 ms in all). The app is for
-/// beginners, so it is friendlier than the nodes' ±150 ms; ±200 ms was
+/// [timingEarlyMs] before it (+200 / −180 ms, 380 ms in all). The app is for
+/// beginners, so it is friendlier than the nodes' ±150 ms, and a little more
+/// so for a late step than an early one; ±200 ms both ways was
 /// tried and was too lenient. The nodes judge with a narrower
 /// one (protocol.dart [judgeWindowMs]) and are not told of this: the app
 /// grades the right step again from the timing error the node sent with it
 /// ([gradedVerdict]). Neither side can be wider than twice the nodes'
 /// window: further from its beat than that, a node does not match a landing
 /// to the step at all.
-const timingLateMs = 180, timingEarlyMs = 180;
+const timingLateMs = 200, timingEarlyMs = 180;
 
 /// A timing error (ms, + = late) inside the app's window.
 bool onTheBeat(int timingErrMs) => timingErrMs <= timingLateMs && timingErrMs >= -timingEarlyMs;

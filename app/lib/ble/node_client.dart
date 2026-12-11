@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 
+import '../store/settings.dart';
 import 'clock_sync.dart';
 import 'fake_node.dart';
 import 'protocol.dart';
@@ -37,11 +38,72 @@ abstract class NodeClient extends ChangeNotifier {
   @protected
   void emitBatch(StreamBatch b) => _batches.add(b);
 
-  int appMsToNodeUs(int tAppMs) => tAppMs * 1000 + offsetUs!;
+  /// App time (ms) at which [offsetUs] was measured.
+  int? syncedAtAppMs;
 
-  /// Milliseconds after app time [refAppMs] at which node time [tNodeUs]
-  /// happened. Safe across the node's u32 clock wrap.
-  double msAfter(int tNodeUs, int refAppMs) => nodeMsAfter(tNodeUs, refAppMs, offsetUs!);
+  /// How much faster than the app's clock this node's runs (0.004 = 0.4 %
+  /// fast), measured between the first sync since it connected and the latest
+  /// (clock_sync.dart [clockRateBetween]). Null until two syncs far enough
+  /// apart exist. Kept across reconnects: it is the board's oscillator.
+  double? measuredClockRate;
+  int? _anchorOffsetUs, _anchorAtMs;
+
+  /// The clock rate the app corrects for: the measured one, else the last one
+  /// saved for this node, else 0. Always 0 with the correction switched off
+  /// ([AppSettings.clockCompensation]) or before a sync.
+  double get clockRate {
+    if (!AppSettings.clockCompensation || syncedAtAppMs == null) return 0;
+    final r = measuredClockRate ?? (AppSettings.clockRatePpm[roleLabel] ?? 0) / 1e6;
+    return r.abs() <= maxClockRate ? r : 0;
+  }
+
+  /// Records a sync: [offset] (node µs − app µs) measured at app time [atMs]
+  /// (now by default), and the clock rate it gives against the first one.
+  @protected
+  int noteSync(int offset, {int? atMs}) {
+    final at = atMs ?? DateTime.now().millisecondsSinceEpoch;
+    final o0 = _anchorOffsetUs, t0 = _anchorAtMs;
+    if (o0 == null || t0 == null) {
+      _anchorOffsetUs = offset;
+      _anchorAtMs = at;
+    } else if (at - t0 >= minRateBaselineMs) {
+      final r = clockRateBetween(offset0Us: o0, at0Ms: t0, offset1Us: offset, at1Ms: at);
+      if (r == null) {
+        // Not one run of its clock (it rebooted unseen): measure from here.
+        _anchorOffsetUs = offset;
+        _anchorAtMs = at;
+      } else {
+        measuredClockRate = r;
+        AppSettings.clockRatePpm[roleLabel] = (r * 1e6).roundToDouble();
+        unawaited(AppSettings.save().catchError((Object _) {}));
+      }
+    }
+    syncedAtAppMs = at;
+    return offsetUs = offset;
+  }
+
+  /// The node's clock may have restarted (a reconnect): it must be synced
+  /// again, and its rate measured from that sync on. The rate itself is kept.
+  @protected
+  void forgetSync() {
+    offsetUs = syncedAtAppMs = _anchorOffsetUs = _anchorAtMs = null;
+  }
+
+  /// Node time (µs, not wrapped) of app time [tAppMs]: the synced offset, plus
+  /// what the node's clock has gained since that sync ([clockRate]).
+  int appMsToNodeUs(int tAppMs) {
+    final at = syncedAtAppMs, r = clockRate;
+    final gained = at == null || r == 0 ? 0 : (r * (tAppMs - at) * 1000).round();
+    return tAppMs * 1000 + offsetUs! + gained;
+  }
+
+  /// Milliseconds (on the app's clock) after app time [refAppMs] at which node
+  /// time [tNodeUs] happened. Safe across the node's u32 clock wrap.
+  double msAfter(int tNodeUs, int refAppMs) =>
+      u32DeltaUs(tNodeUs, appMsToNodeUs(refAppMs)) / 1000.0 / (1 + clockRate);
+
+  /// The tempo to send this node for a routine at [bpm] ([bpmForNode]).
+  double nodeBpm(double bpm) => bpmForNode(bpm, clockRate);
 
   Future<int> syncTime({int rounds = 8});
   Future<void> pushSchedule(int presetId, double bpm, List<SchedStep> steps);
@@ -104,7 +166,7 @@ class BleNodeClient extends NodeClient {
     await _resetLink();
     _device = device;
     _wanted = true;
-    offsetUs = null; // a reconnected node may have rebooted: its clock must be synced again
+    forgetSync(); // a reconnected node may have rebooted: its clock must be synced again
     try {
       await device.connect(timeout: const Duration(seconds: 10));
       if (Platform.isAndroid) {
@@ -143,6 +205,9 @@ class BleNodeClient extends NodeClient {
       _ready = true;
       _subs.add(device.connectionState.listen(_onConnectionState));
       notifyListeners();
+      // A first sync now, so that the sync at the start of a session has
+      // something to measure the node's clock rate against (noteSync).
+      unawaited(syncTime(rounds: 4).then((_) {}, onError: (Object _) {}));
     } catch (e) {
       debugPrint('$name: connect failed: $e');
       await _resetLink();
@@ -202,7 +267,7 @@ class BleNodeClient extends NodeClient {
   @override
   Future<int> syncTime({int rounds = 8}) async {
     final ts = _need(_timeSync);
-    return offsetUs = await estimateOffset(() async {
+    return noteSync(await estimateOffset(() async {
       final sent = DateTime.now().millisecondsSinceEpoch;
       final reply = ts.onValueReceived
           .map(TimeSyncReply.parse)
@@ -216,7 +281,7 @@ class BleNodeClient extends NodeClient {
       }
       final r = await reply;
       return (sentMs: sent, nodeUs: r.tNodeUs, receivedMs: DateTime.now().millisecondsSinceEpoch);
-    }, rounds: rounds);
+    }, rounds: rounds));
   }
 
   @override

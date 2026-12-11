@@ -52,6 +52,17 @@ ml/data/<session_id>/
 ```
 
 `offset_us` converts node time to app time: `t_app_us = t_node_us − offset_us`.
+
+A node's clock can run fast or slow against the tablet's (one board measured
+0.42 % fast: 150 ms over a 35 s routine). The app measures the rate between the
+first sync since the node connected and each later one, and, unless "Correct
+sensor clock drift" is switched off (routine screen, Advanced), corrects for it:
+the node is sent a tempo that fits its clock (`bpm / (1 + rate)`, to 0.1), its
+times are converted with the rate (`t_app_ms` in the CSVs), and the timing
+error in the score block is the app's own, on its clock. Each `clock_syncs` row
+then also has `clock_rate_ppm` (what the app corrected for, parts per million
+fast; 0 = nothing) and `clock_rate_measured_ppm` (null until measured).
+`events.csv` keeps the node's own timing error.
 `nodes` holds the last offset per node; `clock_syncs` lists every sync in order
 (a reconnect, possibly after a node reboot that restarted its clock, adds one).
 Node times are u32 µs and wrap every ~71.6 min; take differences modulo 2^32.
@@ -75,7 +86,7 @@ History screen reads it back.
 | `complete` | danced from beat 1 to the end; false when ended early, drilled from a later bar, or a Practice bar was skipped with Keep going |
 | `judged` | steps with a verdict (correct or a mistake) |
 | `steps` | scheduled steps in the routine |
-| `accuracy` | the score over each judged step's latest verdict: (correct + ½ × off beat) / judged; `null` with none judged. Sessions saved before off-beat steps earned half hold the share correct; the app works the score out again from `results` when it lists them. Verdicts in the score block are the app's: the right step within ±180 ms of its beat is correct (`timingLateMs`, `timingEarlyMs`), though the node, judging at ±150 ms, sent it as off beat. The app grades saved sessions again by that window from each row's timing error when it lists them, whatever window they were saved under. `events.csv` keeps the node's verdicts |
+| `accuracy` | the score over each judged step's latest verdict: (correct + ½ × off beat) / judged; `null` with none judged. Sessions saved before off-beat steps earned half hold the share correct; the app works the score out again from `results` when it lists them. Verdicts in the score block are the app's: the right step no more than 200 ms after its beat or 180 ms before it is correct (`timingLateMs`, `timingEarlyMs`), though the node, judging at ±150 ms, sent it as off beat. The app grades saved sessions again by that window from each row's timing error when it lists them, whatever window they were saved under. `events.csv` keeps the node's verdicts |
 | `first_try_accuracy` | the same over each step's first attempt (before a rewind replayed it); `null` with none |
 | `bpm_min`, `bpm_max` | slowest and fastest segment tempo (Practice may slow down) |
 | `ended_at_ms` | app time the session ended |
