@@ -124,6 +124,10 @@ class StepEvent {
   StepEvent(this.seq, this.tStrikeNodeUs, this.stepClass, this.confidence, this.expectedClass, this.timingErrMs,
       this.verdict);
 
+  /// The same event with another timing error (the app's own, on its clock).
+  StepEvent withTimingErr(int ms) =>
+      StepEvent(seq, tStrikeNodeUs, stepClass, confidence, expectedClass, ms, verdict);
+
   static StepEvent parse(List<int> b) {
     final d = ByteData.sublistView(Uint8List.fromList(b));
     return StepEvent(

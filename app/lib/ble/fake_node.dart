@@ -23,6 +23,9 @@ class FakeNodeClient extends NodeClient {
   bool calibrated = false;
   Mode _mode = Mode.idle;
   double _bpm = 100;
+
+  /// The tempo of the last schedule it was sent.
+  double get sentBpm => _bpm;
   List<SchedStep> _steps = [];
   final _timers = <Timer>[];
   Timer? _streamTimer;
@@ -33,7 +36,18 @@ class FakeNodeClient extends NodeClient {
   /// Error rates for the simulated dancer.
   double pLate = 0.10, pWrong = 0.10, pMissed = 0.06;
 
-  int get _nodeNowUs => (DateTime.now().microsecondsSinceEpoch - _boot) & 0xffffffff;
+  /// How fast this node's clock runs against the app's, in parts per million
+  /// (a real board's oscillator can be 0.4 % out: 4000).
+  double driftPpm = 0;
+
+  /// With a tempo here, the simulated dancer lands every step exactly on the
+  /// real beat at that tempo (the app's clock, as someone dancing to the music
+  /// does), and the node times it on its own clock, as a real one would. Null:
+  /// the dancer follows the node's own schedule, with the error rates below.
+  double? dancerBpm;
+
+  int _nodeUsAt(int appUs) => ((appUs - _boot) * (1 + driftPpm / 1e6)).round() & 0xffffffff;
+  int get _nodeNowUs => _nodeUsAt(DateTime.now().microsecondsSinceEpoch);
 
   @override
   bool get connected => _connected;
@@ -57,8 +71,7 @@ class FakeNodeClient extends NodeClient {
   @override
   Future<int> syncTime({int rounds = 8}) async {
     await Future<void>.delayed(const Duration(milliseconds: 120));
-    offsetUs = _nodeNowUs - DateTime.now().microsecondsSinceEpoch;
-    return offsetUs!;
+    return noteSync(_nodeNowUs - DateTime.now().microsecondsSinceEpoch);
   }
 
   @override
@@ -79,6 +92,12 @@ class FakeNodeClient extends NodeClient {
     final nowNode = _nodeNowUs;
     for (final (beat, cls, touch) in _steps) {
       final dueNodeUs = (t0NodeUs + ((beat - 1) * beatUs).round()) & 0xffffffff;
+      if (dancerBpm case final real?) {
+        final landAppUs = t0AppMs * 1000 + ((beat - 1) * 60e6 / real).round();
+        final wait = landAppUs - DateTime.now().microsecondsSinceEpoch;
+        if (wait >= 0) _timers.add(Timer(Duration(microseconds: wait), () => _landed(dueNodeUs, _nodeUsAt(landAppUs), cls)));
+        continue;
+      }
       final fire = u32DeltaUs(dueNodeUs, nowNode);
       if (fire < 0) continue;
       _timers.add(Timer(Duration(microseconds: fire), () => _step(dueNodeUs, cls, touch: touch)));
@@ -140,6 +159,17 @@ class FakeNodeClient extends NodeClient {
           ? StepEvent(_seq++, strike & 0xffffffff, actual, conf, StepClass.none, 0, Verdict.unjudged)
           : StepEvent(_seq++, strike & 0xffffffff, actual, conf, expected, errMs, verdict));
     }));
+  }
+
+  /// A landing at node time [landNodeUs], judged against the step the node had
+  /// due at [dueNodeUs]: the right step, on or off the beat by the node's clock.
+  void _landed(int dueNodeUs, int landNodeUs, StepClass cls) {
+    if (_mode == Mode.idle) return;
+    final errMs = (u32DeltaUs(landNodeUs, dueNodeUs) / 1000).round();
+    emitEvent(_mode == Mode.capture
+        ? StepEvent(_seq++, landNodeUs, cls, 255, StepClass.none, 0, Verdict.unjudged)
+        : StepEvent(_seq++, landNodeUs, cls, 255, cls, errMs,
+            errMs.abs() > (windowMs ?? judgeWindowMs) ? Verdict.offBeat : Verdict.correct));
   }
 
   @override

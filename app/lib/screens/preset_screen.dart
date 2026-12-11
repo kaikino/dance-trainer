@@ -405,6 +405,19 @@ class _PresetScreenState extends State<PresetScreen> with WidgetsBindingObserver
     ];
   }
 
+  /// Each ankle sensor's clock rate as last measured, for the Advanced card.
+  String _clockRates() {
+    String rate(NodeClient n) {
+      final ppm = n.measuredClockRate != null ? n.measuredClockRate! * 1e6 : AppSettings.clockRatePpm[n.roleLabel];
+      if (ppm == null) return '${footName(n.role).toLowerCase()} not measured yet';
+      final pct = (ppm.abs() / 1e4).toStringAsFixed(2);
+      return '${footName(n.role).toLowerCase()} $pct % ${ppm < 0 ? 'slow' : 'fast'}';
+    }
+
+    final s = m.nodes.map(rate).join(', ');
+    return 'Keeps a sensor whose clock runs fast or slow on the beat. ${s[0].toUpperCase()}${s.substring(1)}.';
+  }
+
   Widget _advanced(BuildContext context) => Card(
         clipBehavior: Clip.antiAlias,
         child: ExpansionTile(
@@ -425,6 +438,17 @@ class _PresetScreenState extends State<PresetScreen> with WidgetsBindingObserver
             TextField(
               controller: _dancer,
               decoration: const InputDecoration(labelText: 'Dancer name (for the recording)'),
+            ),
+            SwitchListTile(
+              key: const Key('clock-compensation'),
+              contentPadding: EdgeInsets.zero,
+              value: AppSettings.clockCompensation,
+              onChanged: (on) {
+                setState(() => AppSettings.clockCompensation = on);
+                AppSettings.save();
+              },
+              title: const Text('Correct sensor clock drift'),
+              subtitle: Text(_clockRates()),
             ),
           ],
         ),
